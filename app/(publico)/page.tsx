@@ -12,15 +12,16 @@ export default async function Inicio() {
   const wa = enlaceWhatsapp(a.whatsapp, 'Hola Pranoa, quisiera información.');
   return (
     <main className="min-h-screen bg-taupe-suave">
-      {/* Header superior con logo blanco e icono de usuario (reemplaza "Personal") */}
+      {/* Header superior con logo blanco, título centrado e icono de usuario */}
       <header className="sticky top-0 z-30 border-b border-ciruela/10 bg-taupe-claro/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-2.5">
-          <Logo color="#FFFFFF" className="h-10" />
+        <div className="mx-auto grid max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 py-2.5">
+          <Logo color="#FFFFFF" className="h-8 justify-self-start sm:h-10" />
+          <span className="text-center text-base font-bold text-ciruela sm:text-xl">Inicio</span>
           <Link
             href="/entrar"
             aria-label="Acceso del personal"
             title="Acceso del personal"
-            className="relative h-10 w-10 overflow-hidden rounded-full ring-2 ring-white shadow-sm transition hover:scale-105"
+            className="relative h-8 w-8 justify-self-end overflow-hidden rounded-full ring-2 ring-white shadow-sm transition hover:scale-105 sm:h-9 sm:w-9"
           >
             <Image src="/iconos/icon-user.png" alt="Acceso personal" fill className="object-cover" />
           </Link>
