@@ -1,12 +1,12 @@
 'use client';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { CabeceraPanel } from '@/components/CabeceraPanel';
 import { Hoja } from '@/components/Hoja';
 import { FormPago } from '@/components/FormPago';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { useTiempoReal } from '@/lib/tiempoReal';
 import { cambiarEstado, hacer, rpc } from '@/lib/acciones';
-import { ESTADO_TEXTO, METODO_TEXTO, hora, minutosDesde, usd } from '@/lib/formato';
+import { ESTADO_TEXTO, METODO_TEXTO, aBs, bs, hora, minutosDesde, usd } from '@/lib/formato';
 import type { EstadoPedido, Pago, Pedido, Perfil, Zona } from '@/lib/tipos';
 
 const GRUPOS: { titulo: string; estados: EstadoPedido[] }[] = [
@@ -16,58 +16,346 @@ const GRUPOS: { titulo: string; estados: EstadoPedido[] }[] = [
   { titulo: 'En ruta', estados: ['en_ruta'] },
 ];
 
+type RangoHistorial = 'hoy' | '7d' | '30d' | 'todos';
+
+function fechaCorta(iso: string) {
+  return new Date(iso).toLocaleDateString('es-VE', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'America/Caracas',
+  });
+}
+
 export default function ControlDelivery() {
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [historial, setHistorial] = useState<Pedido[]>([]);
   const [pagos, setPagos] = useState<Pago[]>([]);
   const [motos, setMotos] = useState<Perfil[]>([]);
+  const [todosMotos, setTodosMotos] = useState<Record<string, string>>({});
   const [zonas, setZonas] = useState<Record<string, string>>({});
   const [tasa, setTasa] = useState(0);
   const [cobrar, setCobrar] = useState<Pedido | null>(null);
   const [reciboAmpliado, setReciboAmpliado] = useState<string | null>(null);
-  const [verHoy, setVerHoy] = useState(false);
-  const [cerrados, setCerrados] = useState<Pedido[]>([]);
+  const [pestana, setPestana] = useState<'activos' | 'historial'>('activos');
+  const [rango, setRango] = useState<RangoHistorial>('7d');
+  const [filtroEstadoHist, setFiltroEstadoHist] = useState<'todos' | 'entregado' | 'cancelado'>('entregado');
+  const [busqueda, setBusqueda] = useState('');
+  const [expandido, setExpandido] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
-    const inicio = new Date(); inicio.setHours(0, 0, 0, 0);
+    let desdeIso: string | null = null;
+    if (rango === 'hoy') {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      desdeIso = d.toISOString();
+    } else if (rango === '7d') {
+      desdeIso = new Date(Date.now() - 7 * 86400e3).toISOString();
+    } else if (rango === '30d') {
+      desdeIso = new Date(Date.now() - 30 * 86400e3).toISOString();
+    }
+
+    let qHist = sb
+      .from('pedidos')
+      .select('*, pedido_items(*)')
+      .eq('tipo', 'delivery')
+      .in('estado', ['entregado', 'cancelado'])
+      .order('cerrado_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (desdeIso) qHist = qHist.gte('created_at', desdeIso);
+
     const [p, m, z, a, h] = await Promise.all([
-      sb.from('pedidos').select('*, pedido_items(*)').eq('tipo', 'delivery').in('estado', ['por_aprobar', 'nuevo', 'preparando', 'listo', 'en_ruta']).order('created_at'),
-      sb.from('perfiles').select('*').eq('rol', 'motorizado').eq('activo', true).order('nombre'),
+      sb
+        .from('pedidos')
+        .select('*, pedido_items(*)')
+        .eq('tipo', 'delivery')
+        .in('estado', ['por_aprobar', 'nuevo', 'preparando', 'listo', 'en_ruta'])
+        .order('created_at'),
+      sb.from('perfiles').select('*').eq('rol', 'motorizado').order('nombre'),
       sb.from('zonas_delivery').select('id, nombre'),
       sb.from('ajustes').select('tasa_bs').eq('id', 1).single(),
-      sb.from('pedidos').select('*').eq('tipo', 'delivery').in('estado', ['entregado', 'cancelado']).gte('created_at', inicio.toISOString()).order('created_at', { ascending: false }),
+      qHist,
     ]);
+
     const ps = (p.data || []) as Pedido[];
+    const hs = (h.data || []) as Pedido[];
+    const listaMotos = (m.data || []) as Perfil[];
     setPedidos(ps);
-    setMotos((m.data || []) as Perfil[]);
+    setHistorial(hs);
+    setMotos(listaMotos.filter((x) => x.activo));
+    setTodosMotos(Object.fromEntries(listaMotos.map((x) => [x.id, x.nombre])));
     setZonas(Object.fromEntries(((z.data || []) as Zona[]).map((x) => [x.id, x.nombre])));
     setTasa(Number(a.data?.tasa_bs || 0));
-    setCerrados((h.data || []) as Pedido[]);
-    const ids = ps.map((x) => x.id);
-    const pg = ids.length ? await sb.from('pagos').select('*').in('pedido_id', ids) : { data: [] };
+
+    const ids = [...ps.map((x) => x.id), ...hs.map((x) => x.id)];
+    const pg = ids.length ? await sb.from('pagos').select('*').in('pedido_id', ids).order('created_at') : { data: [] };
     setPagos((pg.data || []) as Pago[]);
-  }, []);
+  }, [rango]);
 
   useTiempoReal(['pedidos', 'pagos'], cargar, 30000);
 
   const pagosDe = (id: string) => pagos.filter((p) => p.pedido_id === id);
   const pagado = (id: string) => pagosDe(id).filter((p) => p.verificado).reduce((s, p) => s + Number(p.monto_usd), 0);
 
+  const historialFiltrado = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return historial.filter((p) => {
+      if (filtroEstadoHist !== 'todos' && p.estado !== filtroEstadoHist) return false;
+      if (!q) return true;
+      return (
+        String(p.numero).includes(q) ||
+        (p.cliente_nombre || '').toLowerCase().includes(q) ||
+        (p.cliente_telefono || '').toLowerCase().includes(q) ||
+        (zonas[p.zona_id || ''] || '').toLowerCase().includes(q)
+      );
+    });
+  }, [historial, filtroEstadoHist, busqueda, zonas]);
+
+  const totalDespachados = historial.filter((p) => p.estado === 'entregado').length;
+
   return (
     <>
-      <CabeceraPanel titulo="Delivery">
-        <button className="btn-chico bg-white ring-1 ring-ciruela/10" onClick={() => setVerHoy(!verHoy)}>{verHoy ? 'Activos' : 'Cerrados hoy'}</button>
-      </CabeceraPanel>
+      <CabeceraPanel titulo="Delivery" />
       <main className="mx-auto max-w-6xl space-y-5 px-4 pt-4">
-        {verHoy ? (
-          <section className="tarjeta">
-            {cerrados.length === 0 && <p className="text-taupe">Ninguno todavía.</p>}
-            {cerrados.map((p) => (
-              <div key={p.id} className="flex justify-between border-t border-ciruela/10 py-2 text-sm first:border-0">
-                <span>#{p.numero} · {p.cliente_nombre} · {hora(p.created_at)}</span>
-                <span>{ESTADO_TEXTO[p.estado]} · {usd(Number(p.subtotal_usd) + Number(p.costo_envio_usd))}</span>
+        {/* Pestañas: Activos vs Historial de pedidos despachados */}
+        <div className="flex rounded-full bg-white p-1 shadow-sm ring-1 ring-ciruela/10">
+          <button
+            type="button"
+            onClick={() => setPestana('activos')}
+            className={`flex-1 rounded-full py-2.5 text-sm font-semibold transition ${
+              pestana === 'activos' ? 'bg-oliva text-white shadow-sm' : 'text-ciruela'
+            }`}
+          >
+            Activos ({pedidos.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPestana('historial')}
+            className={`flex-1 rounded-full py-2.5 text-sm font-semibold transition ${
+              pestana === 'historial' ? 'bg-oliva text-white shadow-sm' : 'text-ciruela'
+            }`}
+          >
+            Historial despachados ({totalDespachados})
+          </button>
+        </div>
+
+        {pestana === 'historial' ? (
+          <section className="space-y-4">
+            {/* Filtros del historial */}
+            <div className="tarjeta space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    ['hoy', 'Hoy'],
+                    ['7d', '7 días'],
+                    ['30d', '30 días'],
+                    ['todos', 'Todos'],
+                  ] as [RangoHistorial, string][]
+                ).map(([k, t]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setRango(k)}
+                    className={`btn-chico text-xs ${rango === k ? 'bg-ciruela text-crema' : 'bg-crema text-ciruela'}`}
+                  >
+                    {t}
+                  </button>
+                ))}
+                <div className="ml-auto flex gap-1.5">
+                  {(
+                    [
+                      ['entregado', 'Despachados'],
+                      ['cancelado', 'Cancelados'],
+                      ['todos', 'Todos'],
+                    ] as ['entregado' | 'cancelado' | 'todos', string][]
+                  ).map(([k, t]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setFiltroEstadoHist(k)}
+                      className={`chip border py-1 text-xs ${
+                        filtroEstadoHist === k ? 'border-oliva bg-oliva text-white' : 'border-ciruela/15 bg-white text-ciruela'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ))}
+              <input
+                className="campo py-2 text-sm"
+                placeholder="Buscar por # pedido, nombre, teléfono o zona…"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+              />
+            </div>
+
+            {historialFiltrado.length === 0 ? (
+              <p className="tarjeta text-center text-taupe">No hay pedidos despachados en este periodo.</p>
+            ) : (
+              <div className="space-y-3">
+                {historialFiltrado.map((p) => {
+                  const total = Number(p.subtotal_usd) + Number(p.costo_envio_usd);
+                  const pgs = pagosDe(p.id);
+                  const pg = pagado(p.id);
+                  const abierto = expandido === p.id;
+                  const etapas = [
+                    { label: 'Recibido', at: p.created_at },
+                    { label: 'Confirmado', at: p.aprobado_at },
+                    { label: 'En cocina', at: p.iniciado_at },
+                    { label: 'Listo', at: p.listo_at },
+                    { label: p.estado === 'cancelado' ? 'Cancelado' : 'Entregado', at: p.cerrado_at },
+                  ].filter((e) => !!e.at);
+
+                  return (
+                    <article key={p.id} className="tarjeta space-y-3">
+                      <button
+                        type="button"
+                        onClick={() => setExpandido(abierto ? null : p.id)}
+                        className="flex w-full items-start justify-between gap-3 text-left"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-bold text-ciruela">#{p.numero} · {p.cliente_nombre || 'Sin nombre'}</p>
+                            <span
+                              className={`chip ${
+                                p.estado === 'entregado'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-red-600 text-white'
+                              }`}
+                            >
+                              {p.estado === 'entregado' ? 'Despachado / Entregado' : 'Cancelado'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-taupe">
+                            {fechaCorta(p.created_at)} · {hora(p.created_at)}
+                            {zonas[p.zona_id || ''] ? ` · ${zonas[p.zona_id || '']}` : ''}
+                            {p.motorizado_id && todosMotos[p.motorizado_id] ? ` · 🛵 ${todosMotos[p.motorizado_id]}` : ''}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-base font-bold text-oliva">{usd(total)}</p>
+                          {tasa > 0 && <p className="text-xs text-taupe">{bs(aBs(total, tasa))}</p>}
+                          <span className="text-xs font-semibold text-oliva">{abierto ? 'Ocultar ▲' : 'Ver detalle ▼'}</span>
+                        </div>
+                      </button>
+
+                      {abierto && (
+                        <div className="space-y-3 border-t border-ciruela/10 pt-3 text-sm">
+                          {/* Datos completos del cliente y entrega */}
+                          <div className="grid gap-2 rounded-xl bg-crema/70 p-3 text-xs sm:grid-cols-2">
+                            <p><b>Cliente:</b> {p.cliente_nombre || '—'}</p>
+                            <p>
+                              <b>Teléfono:</b>{' '}
+                              {p.cliente_telefono ? (
+                                <>
+                                  <a className="font-semibold text-oliva underline" href={`tel:${p.cliente_telefono}`}>{p.cliente_telefono}</a>
+                                  {' · '}
+                                  <a
+                                    className="font-semibold text-oliva underline"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    href={`https://wa.me/${p.cliente_telefono.replace(/\D/g, '').replace(/^0/, '58')}`}
+                                  >
+                                    WhatsApp
+                                  </a>
+                                </>
+                              ) : '—'}
+                            </p>
+                            <p><b>Zona de entrega:</b> {zonas[p.zona_id || ''] || '—'}</p>
+                            <p><b>Motorizado:</b> {(p.motorizado_id && todosMotos[p.motorizado_id]) || 'No asignado'}</p>
+                            <p className="sm:col-span-2"><b>Dirección exacta:</b> {p.direccion || '—'}</p>
+                            {p.notas && <p className="sm:col-span-2"><b>Indicaciones:</b> {p.notas}</p>}
+                            <p className="sm:col-span-2"><b>Forma de pagar:</b> {p.forma_pago || (pgs[0] ? (pgs[0].metodo_nombre || METODO_TEXTO[pgs[0].metodo]) : '—')}</p>
+                          </div>
+
+                          {/* Platos y desglose */}
+                          <div className="rounded-xl border border-ciruela/10 p-3">
+                            <p className="mb-1.5 text-xs font-bold uppercase tracking-wider text-taupe">Platos del pedido</p>
+                            <ul className="space-y-1 text-sm">
+                              {p.pedido_items?.map((i) => (
+                                <li key={i.id} className="flex justify-between gap-2">
+                                  <span>
+                                    <b>{i.cantidad} ×</b> {i.nombre}
+                                    {i.notas && <span className="block text-xs text-taupe">↳ {i.notas}</span>}
+                                  </span>
+                                  <span className="shrink-0 font-semibold">{usd(Number(i.precio_usd) * i.cantidad)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                            <div className="mt-2 space-y-0.5 border-t border-ciruela/10 pt-2 text-xs">
+                              <div className="flex justify-between text-taupe"><span>Subtotal platos</span><span>{usd(Number(p.subtotal_usd))}</span></div>
+                              <div className="flex justify-between text-taupe"><span>Envío</span><span>{usd(Number(p.costo_envio_usd))}</span></div>
+                              <div className="flex justify-between text-sm font-bold text-ciruela"><span>Total</span><span>{usd(total)}</span></div>
+                            </div>
+                          </div>
+
+                          {/* Recorrido por cada etapa */}
+                          {etapas.length > 0 && (
+                            <div className="rounded-xl bg-white p-3 ring-1 ring-ciruela/10">
+                              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-taupe">Recorrido de etapas</p>
+                              <div className="flex flex-wrap gap-2">
+                                {etapas.map((et) => (
+                                  <span key={et.label} className="chip bg-crema py-1 text-xs text-ciruela">
+                                    ✓ {et.label}: <b className="ml-1">{hora(et.at!)}</b>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Pagos registrados y fotos de recibos */}
+                          <div className="rounded-xl bg-white p-3 ring-1 ring-ciruela/10">
+                            <div className="mb-1.5 flex items-center justify-between">
+                              <p className="text-xs font-bold uppercase tracking-wider text-taupe">Pagos y comprobantes</p>
+                              <span className={`text-xs font-bold ${pg + 0.009 >= total ? 'text-emerald-700' : 'text-red-600'}`}>
+                                Cobrado: {usd(pg)} / {usd(total)}
+                              </span>
+                            </div>
+                            {pgs.length === 0 ? (
+                              <p className="text-xs text-taupe">Sin pagos registrados en sistema.</p>
+                            ) : (
+                              <div className="space-y-2">
+                                {pgs.map((pv) => (
+                                  <div key={pv.id} className="flex items-center justify-between gap-2 rounded-lg bg-crema/50 p-2 text-xs">
+                                    <div>
+                                      <p className="font-semibold">
+                                        {pv.metodo_nombre || METODO_TEXTO[pv.metodo]}
+                                        {pv.referencia && <> · ref <span className="font-mono">{pv.referencia}</span></>}
+                                      </p>
+                                      <p className="text-taupe">
+                                        {usd(pv.monto_usd)}{pv.monto_bs ? ` · ${bs(pv.monto_bs)}` : ''} · {hora(pv.created_at)}
+                                        {' · '}
+                                        <span className={pv.estado_pago === 'no_aprobado' ? 'font-bold text-red-600' : pv.verificado ? 'font-bold text-emerald-700' : 'font-bold text-amber-700'}>
+                                          {pv.estado_pago === 'no_aprobado' ? 'No aprobado' : pv.verificado ? 'Aprobado' : 'Por verificar'}
+                                        </span>
+                                      </p>
+                                    </div>
+                                    {pv.comprobante_url && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setReciboAmpliado(pv.comprobante_url!)}
+                                        className="h-12 w-12 shrink-0 overflow-hidden rounded-lg ring-2 ring-oliva/30"
+                                        title="Ver foto del recibo"
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img src={pv.comprobante_url} alt="Recibo" className="h-full w-full object-cover" />
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
         ) : GRUPOS.map((g) => {
           const lista = pedidos.filter((p) => g.estados.includes(p.estado));
