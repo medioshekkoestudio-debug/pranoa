@@ -80,8 +80,18 @@ export default function Caja() {
   }, {});
   const solicitudesFactura = cuentas.filter((c) => c.factura_estado === 'solicitada');
 
+  const enlaceWaCliente = (tel: string | null | undefined, texto: string) => {
+    if (!tel) return null;
+    const limpio = tel.replace(/\D/g, '').replace(/^0/, '58');
+    return limpio.length >= 10 ? `https://wa.me/${limpio}?text=${encodeURIComponent(texto)}` : null;
+  };
+
   const renderTarjetaPago = (p: PagoConDetalle, modo: 'pendiente' | 'verificado' | 'no_aprobado') => {
     const forma = p.metodo_nombre || p.pedidos?.forma_pago || METODO_TEXTO[p.metodo];
+    const waUrl = enlaceWaCliente(
+      p.pedidos?.cliente_telefono,
+      `Hola ${p.pedidos?.cliente_nombre || ''}, te escribimos de Pranoa respecto al pago de tu pedido #${p.pedidos?.numero ?? ''} (${forma}${p.referencia ? `, ref ${p.referencia}` : ''}).`.trim(),
+    );
     return (
       <div key={p.id} className="border-t border-ciruela/10 py-3 first:border-0">
         <div className="flex items-start justify-between gap-2">
@@ -134,14 +144,31 @@ export default function Caja() {
         )}
 
         {modo === 'pendiente' && (
-          <div className="mt-2.5 flex gap-2">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: true })).then(cargar)}>Aprobar pago</button>
             <button className="btn-peligro py-1" onClick={() => confirm('¿Marcar este pago como NO aprobado?') && hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: false })).then(cargar)}>No aprobar pago</button>
+            {waUrl && (
+              <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn-chico bg-emerald-600 text-white hover:bg-emerald-700">
+                💬 WhatsApp
+              </a>
+            )}
           </div>
         )}
         {modo === 'no_aprobado' && (
-          <div className="mt-2.5 flex gap-2">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: true })).then(cargar)}>Aprobar ahora</button>
+            {waUrl && (
+              <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn-chico bg-emerald-600 text-white hover:bg-emerald-700">
+                💬 WhatsApp al cliente
+              </a>
+            )}
+          </div>
+        )}
+        {modo === 'verificado' && waUrl && (
+          <div className="mt-2 flex">
+            <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn-chico bg-emerald-600 text-xs text-white hover:bg-emerald-700">
+              💬 WhatsApp al cliente
+            </a>
           </div>
         )}
       </div>

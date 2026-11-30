@@ -398,11 +398,19 @@ export default function ControlDelivery() {
                         </div>
                       </div>
                       <p className="mt-2 text-sm">{p.direccion}</p>
-                      <p className="text-sm">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
                         <a className="font-semibold text-oliva" href={`tel:${p.cliente_telefono}`}>{p.cliente_telefono}</a>
-                        {' · '}
-                        <a className="font-semibold text-oliva" target="_blank" rel="noreferrer" href={`https://wa.me/${(p.cliente_telefono || '').replace(/\D/g, '').replace(/^0/, '58')}`}>WhatsApp</a>
-                      </p>
+                        {p.cliente_telefono && (
+                          <a
+                            className="btn-chico bg-emerald-600 py-1 text-xs text-white hover:bg-emerald-700"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            href={`https://wa.me/${p.cliente_telefono.replace(/\D/g, '').replace(/^0/, '58')}?text=${encodeURIComponent(`Hola ${p.cliente_nombre || ''}, te escribimos de Pranoa sobre tu pedido #${p.numero}.`.trim())}`}
+                          >
+                            💬 WhatsApp al cliente
+                          </a>
+                        )}
+                      </div>
                       <ul className="mt-2 text-sm text-taupe">
                         {p.pedido_items?.map((i) => <li key={i.id}>{i.cantidad} × {i.nombre}{i.notas ? ` (${i.notas})` : ''}</li>)}
                       </ul>
