@@ -17,6 +17,8 @@ interface PagoConDetalle extends Pago {
     direccion: string | null;
     notas: string | null;
     forma_pago: string | null;
+    latitud?: number | null;
+    longitud?: number | null;
     zonas_delivery: { nombre: string } | null;
   } | null;
 }
@@ -37,7 +39,7 @@ export default function Caja() {
     const sb = supabaseNavegador();
     const inicio = new Date(); inicio.setHours(0, 0, 0, 0);
     const hoyFecha = hoyVE();
-    const selPago = '*, pedidos(numero, cliente_nombre, cliente_telefono, direccion, notas, forma_pago, zonas_delivery(nombre))';
+    const selPago = '*, pedidos(numero, cliente_nombre, cliente_telefono, direccion, notas, forma_pago, latitud, longitud, zonas_delivery(nombre))';
     const [a, c, v, h, l, delivRes, resvRes] = await Promise.all([
       sb.from('ajustes').select('*').eq('id', 1).single(),
       sb.from('cuentas').select('*, mesas(numero, nombre)').eq('abierta', true).order('abierta_at'),
@@ -136,6 +138,18 @@ export default function Caja() {
             )}
             {p.pedidos.zonas_delivery?.nombre && <p><b>Zona de entrega:</b> {p.pedidos.zonas_delivery.nombre}</p>}
             {p.pedidos.direccion && <p><b>Dirección exacta:</b> {p.pedidos.direccion}</p>}
+            {p.pedidos.latitud != null && p.pedidos.longitud != null && (
+              <p>
+                <a
+                  href={`https://www.google.com/maps?q=${p.pedidos.latitud},${p.pedidos.longitud}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-oliva underline"
+                >
+                  📍 Ver ubicación exacta en Google Maps →
+                </a>
+              </p>
+            )}
             {p.pedidos.notas && <p><b>Indicaciones:</b> {p.pedidos.notas}</p>}
             <p><b>Forma de pagar:</b> {forma}</p>
           </div>

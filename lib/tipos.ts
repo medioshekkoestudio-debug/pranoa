@@ -55,6 +55,8 @@ export interface Pedido {
   aprobado_at: string | null; iniciado_at: string | null; listo_at: string | null; cerrado_at: string | null;
   editado_at?: string | null;
   forma_pago?: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
   pedido_items?: PedidoItem[];
 }
 export interface Pago {

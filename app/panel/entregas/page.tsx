@@ -35,8 +35,11 @@ export default function Entregas() {
       <main className="mx-auto max-w-xl space-y-3 px-4 pt-4">
         {pedidos.length === 0 && <p className="tarjeta text-center text-taupe">No tienes entregas asignadas.</p>}
         {pedidos.map((p) => {
-          const total = Number(p.subtotal_usd) + Number(p.costo_envio_usd);
-          const mapa = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((p.direccion || '') + ', Valencia, Carabobo')}`;
+          const total = Number(p.subtotal_usd) + Number(p.iva_usd || 0) + Number(p.costo_envio_usd);
+          const mapa =
+            p.latitud != null && p.longitud != null
+              ? `https://www.google.com/maps?q=${p.latitud},${p.longitud}`
+              : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((p.direccion || '') + ', Valencia, Carabobo')}`;
           return (
             <article key={p.id} className="tarjeta">
               <div className="flex items-center justify-between">

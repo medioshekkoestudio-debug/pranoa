@@ -267,6 +267,18 @@ export default function ControlDelivery() {
                             <p><b>Zona de entrega:</b> {zonas[p.zona_id || ''] || '—'}</p>
                             <p><b>Motorizado:</b> {(p.motorizado_id && todosMotos[p.motorizado_id]) || 'No asignado'}</p>
                             <p className="sm:col-span-2"><b>Dirección exacta:</b> {p.direccion || '—'}</p>
+                            {p.latitud != null && p.longitud != null && (
+                              <p className="sm:col-span-2">
+                                <a
+                                  href={`https://www.google.com/maps?q=${p.latitud},${p.longitud}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-oliva underline"
+                                >
+                                  📍 Ver ubicación exacta en Google Maps →
+                                </a>
+                              </p>
+                            )}
                             {p.notas && <p className="sm:col-span-2"><b>Indicaciones:</b> {p.notas}</p>}
                             <p className="sm:col-span-2"><b>Forma de pagar:</b> {p.forma_pago || (pgs[0] ? (pgs[0].metodo_nombre || METODO_TEXTO[pgs[0].metodo]) : '—')}</p>
                           </div>
@@ -408,6 +420,16 @@ export default function ControlDelivery() {
                             href={`https://wa.me/${p.cliente_telefono.replace(/\D/g, '').replace(/^0/, '58')}?text=${encodeURIComponent(`Hola ${p.cliente_nombre || ''}, te escribimos de Pranoa sobre tu pedido #${p.numero}.`.trim())}`}
                           >
                             💬 WhatsApp al cliente
+                          </a>
+                        )}
+                        {p.latitud != null && p.longitud != null && (
+                          <a
+                            className="btn-chico bg-sky-600 py-1 text-xs text-white hover:bg-sky-700"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            href={`https://www.google.com/maps?q=${p.latitud},${p.longitud}`}
+                          >
+                            📍 Ver en mapa
                           </a>
                         )}
                       </div>

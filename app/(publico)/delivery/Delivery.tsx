@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { CartaInteractiva } from '@/components/CartaInteractiva';
 import { ResumenCarrito } from '@/components/ResumenCarrito';
 import { Hoja } from '@/components/Hoja';
+import { SelectorMapa } from '@/components/SelectorMapa';
 import { paraEnviar, useCarrito } from '@/lib/carrito';
 import { useProductosVivos } from '@/lib/useProductosVivos';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
@@ -59,6 +60,7 @@ export function Delivery({
   const [comprobanteUrl, setComprobanteUrl] = useState('');
   const [subiendoRecibo, setSubiendoRecibo] = useState(false);
   const [copiado, setCopiado] = useState<string | null>(null);
+  const [coords, setCoords] = useState<{ lat: number | null; lng: number | null }>({ lat: null, lng: null });
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
 
@@ -126,6 +128,8 @@ export function Delivery({
         p_referencia: metodoSel.requiere_comprobante ? f.referencia.trim() : null,
         p_comprobante_url: metodoSel.requiere_comprobante ? comprobanteUrl : null,
         p_metodo_nombre: metodoSel.nombre,
+        p_latitud: coords.lat,
+        p_longitud: coords.lng,
       });
       if (error) throw error;
       carrito.vaciar();
@@ -195,6 +199,11 @@ export function Delivery({
               <label className="etiqueta" htmlFor="d-dir">Dirección exacta</label>
               <textarea id="d-dir" className="campo" required minLength={8} rows={2} placeholder="Urbanización, calle, casa o edificio, punto de referencia" {...campo('direccion')} />
             </div>
+            <SelectorMapa
+              lat={coords.lat}
+              lng={coords.lng}
+              onChange={(lat, lng) => setCoords({ lat, lng })}
+            />
             <div>
               <label className="etiqueta" htmlFor="d-notas">Indicaciones (opcional)</label>
               <input id="d-notas" className="campo" maxLength={200} {...campo('notas')} />
