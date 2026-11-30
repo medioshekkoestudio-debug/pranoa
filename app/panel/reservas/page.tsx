@@ -1,28 +1,88 @@
 'use client';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { CabeceraPanel } from '@/components/CabeceraPanel';
 import { usePerfil } from '../MarcoPanel';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { useTiempoReal } from '@/lib/tiempoReal';
-import { fechaLarga, hoyVE } from '@/lib/formato';
+import { fechaLarga, hora, hoyVE } from '@/lib/formato';
 import type { Reserva } from '@/lib/tipos';
 
 const COLOR: Record<Reserva['estado'], string> = {
-  pendiente: 'bg-amber-100 text-amber-800',
-  confirmada: 'bg-emerald-100 text-emerald-800',
-  cancelada: 'bg-red-100 text-red-700',
-  completada: 'bg-ciruela/10 text-ciruela',
+  pendiente: 'bg-amber-400 text-ciruela',
+  confirmada: 'bg-emerald-600 text-white',
+  cancelada: 'bg-red-600 text-white',
+  completada: 'bg-oliva text-white',
 };
+
+const TEXTO_ESTADO: Record<Reserva['estado'], string> = {
+  pendiente: 'Pendiente',
+  confirmada: 'Confirmada',
+  cancelada: 'Cancelada',
+  completada: 'Completada',
+};
+
+type RangoHistorial = 'hoy' | '7d' | '30d' | 'todas';
+
+function restarDias(fechaIso: string, dias: number) {
+  const d = new Date(fechaIso + 'T12:00:00');
+  d.setDate(d.getDate() - dias);
+  return d.toISOString().slice(0, 10);
+}
+
+function fechaCorta(iso: string) {
+  return new Date(iso).toLocaleDateString('es-VE', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'America/Caracas',
+  });
+}
 
 export default function Reservas() {
   const perfil = usePerfil();
-  const [reservas, setReservas] = useState<Reserva[]>([]);
-  const [desde, setDesde] = useState(hoyVE());
+  const hoy = hoyVE();
+  const [activas, setActivas] = useState<Reserva[]>([]);
+  const [historial, setHistorial] = useState<Reserva[]>([]);
+  const [pestana, setPestana] = useState<'activas' | 'historial'>('activas');
+  const [desde, setDesde] = useState(hoy);
+  const [rango, setRango] = useState<RangoHistorial>('30d');
+  const [filtroEstado, setFiltroEstado] = useState<'todas' | 'completada' | 'cancelada'>('todas');
+  const [busqueda, setBusqueda] = useState('');
+  const [expandida, setExpandida] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
-    const { data } = await supabaseNavegador().from('reservas').select('*').gte('fecha', desde).order('fecha').order('hora').limit(300);
-    setReservas((data || []) as Reserva[]);
-  }, [desde]);
+    const sb = supabaseNavegador();
+    const hoyActual = hoyVE();
+    let fechaMinHist: string | null = null;
+    if (rango === 'hoy') fechaMinHist = hoyActual;
+    else if (rango === '7d') fechaMinHist = restarDias(hoyActual, 7);
+    else if (rango === '30d') fechaMinHist = restarDias(hoyActual, 30);
+
+    let qHist = sb
+      .from('reservas')
+      .select('*')
+      .order('fecha', { ascending: false })
+      .order('hora', { ascending: false })
+      .limit(300);
+    if (fechaMinHist) qHist = qHist.gte('fecha', fechaMinHist);
+
+    const [actRes, histRes] = await Promise.all([
+      sb
+        .from('reservas')
+        .select('*')
+        .in('estado', ['pendiente', 'confirmada'])
+        .gte('fecha', desde)
+        .order('fecha')
+        .order('hora')
+        .limit(300),
+      qHist,
+    ]);
+
+    setActivas((actRes.data || []) as Reserva[]);
+    // En historial mostramos las completadas, canceladas o de fechas pasadas
+    const todasHist = (histRes.data || []) as Reserva[];
+    setHistorial(todasHist.filter((r) => r.estado === 'completada' || r.estado === 'cancelada' || r.fecha < hoyActual));
+  }, [desde, rango]);
 
   useTiempoReal(['reservas'], cargar, 60000);
 
@@ -40,46 +100,236 @@ export default function Reservas() {
     }
   }
 
-  const dias = Array.from(new Set(reservas.map((r) => r.fecha)));
+  const diasActivas = Array.from(new Set(activas.map((r) => r.fecha)));
+
+  const historialFiltrado = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return historial.filter((r) => {
+      if (filtroEstado !== 'todas' && r.estado !== filtroEstado) return false;
+      if (!q) return true;
+      return (
+        r.nombre.toLowerCase().includes(q) ||
+        r.telefono.toLowerCase().includes(q) ||
+        (r.notas || '').toLowerCase().includes(q) ||
+        (r.ambiente === 'salon' ? 'salón salon' : 'terraza').includes(q)
+      );
+    });
+  }, [historial, filtroEstado, busqueda]);
 
   return (
     <>
       <CabeceraPanel titulo="Reservas">
-        <input type="date" className="rounded-full border border-ciruela/15 bg-white px-3 py-1.5 text-sm" value={desde} onChange={(e) => setDesde(e.target.value)} aria-label="Desde" />
+        {pestana === 'activas' && (
+          <input
+            type="date"
+            className="rounded-full border border-ciruela/15 bg-white px-3 py-1.5 text-sm text-ciruela"
+            value={desde}
+            onChange={(e) => setDesde(e.target.value)}
+            aria-label="Desde"
+          />
+        )}
       </CabeceraPanel>
+
       <main className="mx-auto max-w-3xl space-y-5 px-4 pt-4">
-        {reservas.length === 0 && <p className="tarjeta text-center text-taupe">No hay reservas desde esa fecha.</p>}
-        {dias.map((d) => {
-          const lista = reservas.filter((r) => r.fecha === d);
-          const personas = lista.filter((r) => r.estado !== 'cancelada').reduce((s, r) => s + r.personas, 0);
-          return (
-            <section key={d}>
-              <h2 className="mb-2 font-bold capitalize">{fechaLarga(d)} <span className="text-sm font-normal text-taupe">· {personas} personas</span></h2>
-              <div className="space-y-2">
-                {lista.map((r) => (
-                  <div key={r.id} className="tarjeta">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-semibold">{r.hora.slice(0, 5)} · {r.nombre} · {r.personas} pers.</p>
-                        <p className="text-sm text-taupe">{r.ambiente === 'salon' ? 'Salón' : 'Terraza'} · <a className="text-oliva" href={`tel:${r.telefono}`}>{r.telefono}</a></p>
-                        {r.notas && <p className="text-sm">{r.notas}</p>}
-                      </div>
-                      <span className={`chip ${COLOR[r.estado]}`}>{r.estado}</span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {r.estado === 'pendiente' && <button className="btn-chico bg-oliva text-white" onClick={() => cambiar(r, 'confirmada')}>Confirmar</button>}
-                      {r.estado === 'confirmada' && <button className="btn-chico bg-crema" onClick={() => cambiar(r, 'completada')}>Llegaron</button>}
-                      {['pendiente', 'confirmada'].includes(r.estado) && <button className="btn-peligro py-1" onClick={() => cambiar(r, 'cancelada')}>Cancelar</button>}
-                      {perfil.rol === 'admin' && r.estado === 'cancelada' && (
-                        <button className="btn-chico text-taupe" onClick={async () => { await supabaseNavegador().from('reservas').delete().eq('id', r.id); cargar(); }}>Borrar</button>
-                      )}
-                    </div>
-                  </div>
+        {/* Pestañas: Activas vs Historial */}
+        <div className="flex rounded-full bg-white p-1 shadow-sm ring-1 ring-ciruela/10">
+          <button
+            type="button"
+            onClick={() => setPestana('activas')}
+            className={`flex-1 rounded-full py-2.5 text-sm font-semibold transition ${
+              pestana === 'activas' ? 'bg-oliva text-white shadow-sm' : 'text-ciruela'
+            }`}
+          >
+            Activas ({activas.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPestana('historial')}
+            className={`flex-1 rounded-full py-2.5 text-sm font-semibold transition ${
+              pestana === 'historial' ? 'bg-oliva text-white shadow-sm' : 'text-ciruela'
+            }`}
+          >
+            Historial ({historial.length})
+          </button>
+        </div>
+
+        {pestana === 'historial' ? (
+          <section className="space-y-4">
+            {/* Filtros del historial */}
+            <div className="tarjeta space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    ['hoy', 'Hoy'],
+                    ['7d', '7 días'],
+                    ['30d', '30 días'],
+                    ['todas', 'Todas'],
+                  ] as [RangoHistorial, string][]
+                ).map(([k, t]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setRango(k)}
+                    className={`btn-chico text-xs ${rango === k ? 'bg-ciruela text-crema' : 'bg-crema text-ciruela'}`}
+                  >
+                    {t}
+                  </button>
                 ))}
+                <div className="ml-auto flex gap-1.5">
+                  {(
+                    [
+                      ['todas', 'Todas'],
+                      ['completada', 'Completadas'],
+                      ['cancelada', 'Canceladas'],
+                    ] as ['todas' | 'completada' | 'cancelada', string][]
+                  ).map(([k, t]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setFiltroEstado(k)}
+                      className={`chip border py-1 text-xs ${
+                        filtroEstado === k ? 'border-oliva bg-oliva text-white' : 'border-ciruela/15 bg-white text-ciruela'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </section>
-          );
-        })}
+              <input
+                className="campo py-2 text-sm"
+                placeholder="Buscar por nombre, teléfono, ambiente o notas…"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+              />
+            </div>
+
+            {historialFiltrado.length === 0 ? (
+              <p className="tarjeta text-center text-taupe">No hay reservas en el historial para este filtro.</p>
+            ) : (
+              <div className="space-y-3">
+                {historialFiltrado.map((r) => {
+                  const abierta = expandida === r.id;
+                  return (
+                    <article key={r.id} className="tarjeta space-y-3">
+                      <button
+                        type="button"
+                        onClick={() => setExpandida(abierta ? null : r.id)}
+                        className="flex w-full items-start justify-between gap-3 text-left"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-bold text-ciruela">{r.nombre}</p>
+                            <span className={`chip ${COLOR[r.estado]}`}>{TEXTO_ESTADO[r.estado]}</span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-taupe capitalize">
+                            {fechaLarga(r.fecha)} · {r.hora.slice(0, 5)} · {r.personas} {r.personas === 1 ? 'persona' : 'personas'} · {r.ambiente === 'salon' ? 'Salón' : 'Terraza'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-xs font-semibold text-oliva">
+                          {abierta ? 'Ocultar ▲' : 'Ver detalle ▼'}
+                        </span>
+                      </button>
+
+                      {abierta && (
+                        <div className="space-y-2.5 border-t border-ciruela/10 pt-3 text-xs">
+                          <div className="grid gap-2 rounded-xl bg-crema/70 p-3 sm:grid-cols-2">
+                            <p><b>Cliente:</b> {r.nombre}</p>
+                            <p>
+                              <b>Teléfono:</b>{' '}
+                              <a className="font-semibold text-oliva underline" href={`tel:${r.telefono}`}>{r.telefono}</a>
+                              {' · '}
+                              <a
+                                className="font-semibold text-oliva underline"
+                                target="_blank"
+                                rel="noreferrer"
+                                href={`https://wa.me/${r.telefono.replace(/\D/g, '').replace(/^0/, '58')}`}
+                              >
+                                WhatsApp
+                              </a>
+                            </p>
+                            <p className="capitalize"><b>Fecha reservada:</b> {fechaLarga(r.fecha)}</p>
+                            <p><b>Hora:</b> {r.hora.slice(0, 5)}</p>
+                            <p><b>Personas:</b> {r.personas}</p>
+                            <p><b>Ambiente:</b> {r.ambiente === 'salon' ? 'Salón principal' : 'Terraza'}</p>
+                            <p className="sm:col-span-2"><b>Solicitada el:</b> {fechaCorta(r.created_at)} · {hora(r.created_at)}</p>
+                            {r.notas && <p className="sm:col-span-2"><b>Notas:</b> {r.notas}</p>}
+                          </div>
+
+                          {perfil.rol === 'admin' && (
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                className="btn-peligro py-1 text-xs"
+                                onClick={async () => {
+                                  if (!confirm(`¿Eliminar del historial la reserva de ${r.nombre}?`)) return;
+                                  await supabaseNavegador().from('reservas').delete().eq('id', r.id);
+                                  cargar();
+                                }}
+                              >
+                                Borrar del historial
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
+            {activas.length === 0 && <p className="tarjeta text-center text-taupe">No hay reservas activas desde esa fecha.</p>}
+            {diasActivas.map((d) => {
+              const lista = activas.filter((r) => r.fecha === d);
+              const personas = lista.reduce((s, r) => s + r.personas, 0);
+              return (
+                <section key={d}>
+                  <h2 className="mb-2 font-bold capitalize">
+                    {fechaLarga(d)} <span className="text-sm font-normal text-taupe">· {personas} personas</span>
+                  </h2>
+                  <div className="space-y-2">
+                    {lista.map((r) => (
+                      <div key={r.id} className="tarjeta">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold">{r.hora.slice(0, 5)} · {r.nombre} · {r.personas} pers.</p>
+                            <p className="text-sm text-taupe">
+                              {r.ambiente === 'salon' ? 'Salón' : 'Terraza'} ·{' '}
+                              <a className="font-semibold text-oliva" href={`tel:${r.telefono}`}>{r.telefono}</a>
+                              {' · '}
+                              <a
+                                className="font-semibold text-oliva"
+                                target="_blank"
+                                rel="noreferrer"
+                                href={`https://wa.me/${r.telefono.replace(/\D/g, '').replace(/^0/, '58')}`}
+                              >
+                                WhatsApp
+                              </a>
+                            </p>
+                            {r.notas && <p className="mt-1 text-sm">📝 {r.notas}</p>}
+                          </div>
+                          <span className={`chip ${COLOR[r.estado]}`}>{TEXTO_ESTADO[r.estado]}</span>
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {r.estado === 'pendiente' && (
+                            <button className="btn-chico bg-oliva text-white" onClick={() => cambiar(r, 'confirmada')}>Confirmar</button>
+                          )}
+                          {r.estado === 'confirmada' && (
+                            <button className="btn-chico bg-emerald-600 text-white" onClick={() => cambiar(r, 'completada')}>✓ Llegaron (completar)</button>
+                          )}
+                          <button className="btn-peligro py-1" onClick={() => cambiar(r, 'cancelada')}>Cancelar</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </>
+        )}
       </main>
     </>
   );
