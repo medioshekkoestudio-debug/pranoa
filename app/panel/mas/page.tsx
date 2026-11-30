@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { CabeceraPanel } from '@/components/CabeceraPanel';
 import { Icono } from '@/components/Icono';
 import { BotonDescargar } from '@/components/Pwa';
+import { EditorHorario, HORARIO_VACIO, formatearHorario, normalizarHorario } from '@/components/EditorHorario';
 import { usePerfil } from '../MarcoPanel';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { NOMBRE_ROL, extrasDe } from '@/lib/permisos';
 import { sonar } from '@/lib/tiempoReal';
+import type { HorarioAtencion } from '@/lib/tipos';
 
 export default function Mas() {
   const perfil = usePerfil();
@@ -26,13 +28,14 @@ export default function Mas() {
     direccion: perfil.direccion || '',
     contacto_emergencia: perfil.contacto_emergencia || '',
   });
+  const [horario, setHorario] = useState<HorarioAtencion>(perfil.horario_atencion || HORARIO_VACIO);
 
   useEffect(() => {
     if (typeof Notification !== 'undefined') setPermiso(Notification.permission);
-    // Refrescar datos personales en vivo desde Supabase
+    // Refrescar datos personales y horario en vivo desde Supabase
     supabaseNavegador()
       .from('perfiles')
-      .select('nombre, telefono, correo, cedula, direccion, contacto_emergencia')
+      .select('nombre, telefono, correo, cedula, direccion, contacto_emergencia, horario_atencion')
       .eq('id', perfil.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -45,6 +48,7 @@ export default function Mas() {
             direccion: data.direccion || '',
             contacto_emergencia: data.contacto_emergencia || '',
           });
+          if (data.horario_atencion) setHorario(data.horario_atencion as HorarioAtencion);
         }
       });
   }, [perfil.id]);
@@ -63,10 +67,11 @@ export default function Mas() {
         cedula: datos.cedula.trim() || null,
         direccion: datos.direccion.trim() || null,
         contacto_emergencia: datos.contacto_emergencia.trim() || null,
+        horario_atencion: normalizarHorario(horario),
       })
       .eq('id', perfil.id);
     setGuardandoDatos(false);
-    setMsgDatos(error ? error.message.replace(/^.*?ERROR:\s*/, '') : '✓ Datos personales guardados.');
+    setMsgDatos(error ? error.message.replace(/^.*?ERROR:\s*/, '') : '✓ Datos personales y horario guardados.');
   }
 
   async function activarAvisos() {
@@ -98,6 +103,9 @@ export default function Mas() {
             <div>
               <p className="text-lg font-bold">{datos.nombre || perfil.nombre}</p>
               <p className="text-sm text-taupe">{NOMBRE_ROL[perfil.rol]}</p>
+              {formatearHorario(horario) && (
+                <p className="mt-0.5 text-xs font-medium text-oliva">🕒 {formatearHorario(horario)}</p>
+              )}
             </div>
             <button
               type="button"
@@ -142,6 +150,7 @@ export default function Mas() {
                 <label className="etiqueta">Contacto de emergencia</label>
                 <input className="campo py-2" placeholder="Nombre, parentesco y teléfono" value={datos.contacto_emergencia} onChange={(e) => setDatos({ ...datos, contacto_emergencia: e.target.value })} />
               </div>
+              <EditorHorario valor={horario} onChange={setHorario} />
               <button className="btn-primario w-full py-2.5 text-sm" disabled={guardandoDatos}>
                 {guardandoDatos ? 'Guardando…' : 'Guardar mis datos'}
               </button>

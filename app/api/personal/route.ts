@@ -14,7 +14,7 @@ async function soloAdmin() {
 
 export async function POST(req: Request) {
   if (!(await soloAdmin())) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
-  const { nombre, usuario, clave, rol, telefono, correo, cedula, direccion, contacto_emergencia } = await req.json();
+  const { nombre, usuario, clave, rol, telefono, correo, cedula, direccion, contacto_emergencia, horario_atencion } = await req.json();
   if (!nombre?.trim() || !usuario?.trim() || !ROLES.includes(rol)) return NextResponse.json({ error: 'Datos incompletos' }, { status: 400 });
   if (!usuarioValido(usuario)) return NextResponse.json({ error: 'El usuario solo puede tener letras, números, punto, guion y guion bajo (sin espacios)' }, { status: 400 });
   if (!clave || String(clave).length < 8) return NextResponse.json({ error: 'La contraseña debe tener al menos 8 caracteres' }, { status: 400 });
@@ -34,6 +34,7 @@ export async function POST(req: Request) {
     cedula: cedula?.trim() || null,
     direccion: direccion?.trim() || null,
     contacto_emergencia: contacto_emergencia?.trim() || null,
+    horario_atencion: horario_atencion?.dias?.length ? horario_atencion : null,
   });
   if (e2) {
     await sb.auth.admin.deleteUser(data.user.id);

@@ -5,6 +5,12 @@ export type EstadoPedido =
 export type SubestadoItem = 'preparando' | 'retirar' | 'entregado';
 export type MetodoPago = 'pago_movil' | 'zelle' | 'efectivo_usd' | 'efectivo_bs' | 'punto';
 
+export interface HorarioAtencion {
+  dias: string[];
+  hora_inicio: string;
+  hora_fin: string;
+}
+
 export interface Perfil {
   id: string;
   nombre: string;
@@ -14,6 +20,7 @@ export interface Perfil {
   cedula?: string | null;
   direccion?: string | null;
   contacto_emergencia?: string | null;
+  horario_atencion?: HorarioAtencion | null;
   activo: boolean;
 }
 export interface Ajustes {

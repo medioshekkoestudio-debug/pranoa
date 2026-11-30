@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CabeceraPanel } from '@/components/CabeceraPanel';
 import { Hoja } from '@/components/Hoja';
+import { EditorHorario, HORARIO_VACIO, formatearHorario, normalizarHorario } from '@/components/EditorHorario';
 import { usePerfil } from '../MarcoPanel';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { NOMBRE_ROL, SECCIONES, type Rol } from '@/lib/permisos';
-import type { Perfil } from '@/lib/tipos';
+import type { HorarioAtencion, Perfil } from '@/lib/tipos';
 
 const ROLES = Object.keys(NOMBRE_ROL) as Rol[];
 
@@ -56,8 +57,11 @@ export default function Personal() {
               </select>
             </div>
 
-            {(p.correo || p.direccion || p.contacto_emergencia) && (
+            {(p.correo || p.direccion || p.contacto_emergencia || formatearHorario(p.horario_atencion)) && (
               <div className="space-y-0.5 rounded-xl bg-crema/60 p-2.5 text-xs text-ciruela">
+                {formatearHorario(p.horario_atencion) && (
+                  <p className="font-semibold text-oliva-oscuro">🕒 Horario: {formatearHorario(p.horario_atencion)}</p>
+                )}
                 {p.correo && <p><b>Correo:</b> {p.correo}</p>}
                 {p.direccion && <p><b>Dirección:</b> {p.direccion}</p>}
                 {p.contacto_emergencia && <p><b>Contacto de emergencia:</b> {p.contacto_emergencia}</p>}
@@ -121,6 +125,7 @@ function FormNuevo({ onListo }: { onListo: () => void }) {
     direccion: '',
     contacto_emergencia: '',
   });
+  const [horario, setHorario] = useState<HorarioAtencion>(HORARIO_VACIO);
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -128,7 +133,11 @@ function FormNuevo({ onListo }: { onListo: () => void }) {
     <form className="space-y-3" onSubmit={async (e) => {
       e.preventDefault();
       setEnviando(true); setError('');
-      const r = await fetch('/api/personal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) });
+      const r = await fetch('/api/personal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...f, horario_atencion: normalizarHorario(horario) }),
+      });
       const d = await r.json();
       setEnviando(false);
       if (!r.ok) { setError(d.error); return; }
@@ -178,6 +187,7 @@ function FormNuevo({ onListo }: { onListo: () => void }) {
         <label className="etiqueta">Contacto de emergencia</label>
         <input className="campo" placeholder="Nombre, parentesco y teléfono" value={f.contacto_emergencia} onChange={(e) => setF({ ...f, contacto_emergencia: e.target.value })} />
       </div>
+      <EditorHorario valor={horario} onChange={setHorario} />
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <button className="btn-primario w-full" disabled={enviando}>{enviando ? 'Creando…' : 'Crear cuenta'}</button>
     </form>
@@ -194,6 +204,7 @@ function FormEditar({ persona, esYo, onListo }: { persona: Perfil; esYo: boolean
     direccion: persona.direccion || '',
     contacto_emergencia: persona.contacto_emergencia || '',
   });
+  const [horario, setHorario] = useState<HorarioAtencion>(persona.horario_atencion || HORARIO_VACIO);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
@@ -208,6 +219,7 @@ function FormEditar({ persona, esYo, onListo }: { persona: Perfil; esYo: boolean
       cedula: f.cedula.trim() || null,
       direccion: f.direccion.trim() || null,
       contacto_emergencia: f.contacto_emergencia.trim() || null,
+      horario_atencion: normalizarHorario(horario),
     };
     if (!esYo) datos.rol = f.rol;
     const { error } = await supabaseNavegador().from('perfiles').update(datos).eq('id', persona.id);
@@ -252,6 +264,7 @@ function FormEditar({ persona, esYo, onListo }: { persona: Perfil; esYo: boolean
         <label className="etiqueta">Contacto de emergencia</label>
         <input className="campo" placeholder="Nombre, parentesco y teléfono" value={f.contacto_emergencia} onChange={(e) => setF({ ...f, contacto_emergencia: e.target.value })} />
       </div>
+      <EditorHorario valor={horario} onChange={setHorario} />
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <button className="btn-primario w-full" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar datos'}</button>
     </form>
