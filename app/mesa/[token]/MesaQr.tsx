@@ -10,7 +10,7 @@ import { MenuInferior } from '@/components/MenuInferior';
 import { paraEnviar, useCarrito } from '@/lib/carrito';
 import { useProductosVivos } from '@/lib/useProductosVivos';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
-import { ESTADO_TEXTO, aBs, bs, hora, mensajeError, usd } from '@/lib/formato';
+import { ESTADO_TEXTO, IVA_DEFECTO, aBs, bs, calcIva, hora, mensajeError, totalConIva, usd } from '@/lib/formato';
 import type { Categoria, EstadoPedido, Producto, SubestadoItem } from '@/lib/tipos';
 
 interface ItemMesaQr {
@@ -24,6 +24,8 @@ interface PedidoMesa {
   numero: number;
   estado: EstadoPedido;
   subtotal_usd: number;
+  iva_usd?: number;
+  iva_porcentaje?: number;
   created_at: string;
   items: ItemMesaQr[];
 }
@@ -44,6 +46,7 @@ export function MesaQr({
   categorias,
   productosIniciales,
   tasa,
+  ivaPct = IVA_DEFECTO,
   requiereAprobacion,
 }: {
   token: string;
@@ -51,6 +54,7 @@ export function MesaQr({
   categorias: Categoria[];
   productosIniciales: Producto[];
   tasa: number;
+  ivaPct?: number;
   requiereAprobacion: boolean;
 }) {
   const productos = useProductosVivos(productosIniciales);
@@ -154,7 +158,10 @@ export function MesaQr({
     mostrar(requiereAprobacion ? 'Pedido enviado. El mesonero lo confirmará en un momento.' : '¡Pedido enviado a cocina!');
   }
 
-  const totalMesa = pedidos.reduce((s, p) => s + Number(p.subtotal_usd), 0);
+  const subtotalMesa = pedidos.reduce((s, p) => s + Number(p.subtotal_usd), 0);
+  const ivaMesa = pedidos.reduce((s, p) => s + Number(p.iva_usd || 0), 0);
+  const totalMesa = totalConIva(subtotalMesa, ivaMesa);
+  const totalCarritoConIva = totalConIva(carrito.total, calcIva(carrito.total, ivaPct));
   const activos = pedidos.filter((p) => !['servido', 'cancelado'].includes(p.estado)).length;
 
   return (
@@ -343,7 +350,7 @@ export function MesaQr({
           className="btn-naranja fixed inset-x-4 z-30 mx-auto max-w-md shadow-lg"
           style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}
         >
-          Revisar y enviar ({carrito.unidades}) · {usd(carrito.total)}
+          Revisar y enviar ({carrito.unidades}) · {usd(totalCarritoConIva)} (IVA incl.)
         </button>
       )}
 
@@ -356,7 +363,7 @@ export function MesaQr({
 
       {/* Hoja: Carrito */}
       <Hoja abierta={hoja === 'carrito'} onCerrar={() => setHoja('')} titulo={`Tu pedido · Mesa ${nombre}`}>
-        <ResumenCarrito items={carrito.items} cambiar={carrito.cambiar} tasa={tasa} />
+        <ResumenCarrito items={carrito.items} cambiar={carrito.cambiar} tasa={tasa} ivaPct={ivaPct} />
         {carrito.unidades > 0 && (
           <>
             <input
@@ -419,12 +426,16 @@ export function MesaQr({
                 </ul>
               </div>
             ))}
-            <div className="flex items-baseline justify-between border-t border-ciruela/10 pt-3">
-              <span className="font-semibold">Consumo de la mesa</span>
-              <span className="text-right">
-                <b className="text-lg">{usd(totalMesa)}</b>
-                {tasa > 0 && <span className="block text-sm text-taupe">{bs(aBs(totalMesa, tasa))}</span>}
-              </span>
+            <div className="space-y-1 border-t border-ciruela/10 pt-3 text-sm">
+              <div className="flex justify-between text-taupe"><span>Subtotal</span><span>{usd(subtotalMesa)}</span></div>
+              {ivaMesa > 0 && <div className="flex justify-between text-taupe"><span>IVA ({ivaPct}%)</span><span>{usd(ivaMesa)}</span></div>}
+              <div className="flex items-baseline justify-between pt-1">
+                <span className="font-semibold">Consumo total</span>
+                <span className="text-right">
+                  <b className="text-lg">{usd(totalMesa)}</b>
+                  {tasa > 0 && <span className="block text-sm text-taupe">{bs(aBs(totalMesa, tasa))}</span>}
+                </span>
+              </div>
             </div>
             <button type="button" className="btn-primario w-full" onClick={() => llamar('cuenta')}>
               🧾 Pedir la cuenta

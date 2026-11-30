@@ -197,7 +197,7 @@ export default function ControlDelivery() {
             ) : (
               <div className="space-y-3">
                 {historialFiltrado.map((p) => {
-                  const total = Number(p.subtotal_usd) + Number(p.costo_envio_usd);
+                  const total = Number(p.subtotal_usd) + Number(p.iva_usd || 0) + Number(p.costo_envio_usd);
                   const pgs = pagosDe(p.id);
                   const pg = pagado(p.id);
                   const abierto = expandido === p.id;
@@ -287,6 +287,9 @@ export default function ControlDelivery() {
                             </ul>
                             <div className="mt-2 space-y-0.5 border-t border-ciruela/10 pt-2 text-xs">
                               <div className="flex justify-between text-taupe"><span>Subtotal platos</span><span>{usd(Number(p.subtotal_usd))}</span></div>
+                              {Number(p.iva_usd || 0) > 0 && (
+                                <div className="flex justify-between text-taupe"><span>IVA ({Number(p.iva_porcentaje || 16)}%)</span><span>{usd(Number(p.iva_usd))}</span></div>
+                              )}
                               <div className="flex justify-between text-taupe"><span>Envío</span><span>{usd(Number(p.costo_envio_usd))}</span></div>
                               <div className="flex justify-between text-sm font-bold text-ciruela"><span>Total</span><span>{usd(total)}</span></div>
                             </div>
@@ -365,7 +368,7 @@ export default function ControlDelivery() {
               {lista.length === 0 && <p className="text-sm text-taupe">—</p>}
               <div className="grid gap-3 md:grid-cols-2">
                 {lista.map((p) => {
-                  const total = Number(p.subtotal_usd) + Number(p.costo_envio_usd);
+                  const total = Number(p.subtotal_usd) + Number(p.iva_usd || 0) + Number(p.costo_envio_usd);
                   const pgs = pagosDe(p.id);
                   const pg = pagado(p.id);
                   const reportado = pgs.find((x) => !x.verificado && x.estado_pago !== 'no_aprobado');
@@ -405,11 +408,18 @@ export default function ControlDelivery() {
                       </ul>
                       {p.notas && <p className="mt-1 text-sm">Indicaciones: {p.notas}</p>}
                       {p.forma_pago && <p className="mt-1 text-xs font-semibold text-oliva">Forma de pago: {p.forma_pago}</p>}
-                      <div className="mt-2 flex justify-between rounded-xl bg-crema/70 px-3 py-2 text-sm">
-                        <span>Total {usd(total)}</span>
-                        <span className={pg + 0.009 >= total ? 'font-semibold text-emerald-700' : 'text-red-600'}>
-                          {pg + 0.009 >= total ? 'Pagado' : `Pagado ${usd(pg)}`}
-                        </span>
+                      <div className="mt-2 space-y-0.5 rounded-xl bg-crema/70 px-3 py-2 text-sm">
+                        <div className="flex justify-between">
+                          <span>Total {usd(total)}</span>
+                          <span className={pg + 0.009 >= total ? 'font-semibold text-emerald-700' : 'text-red-600'}>
+                            {pg + 0.009 >= total ? 'Pagado' : `Pagado ${usd(pg)}`}
+                          </span>
+                        </div>
+                        {Number(p.iva_usd || 0) > 0 && (
+                          <p className="text-xs text-taupe">
+                            Subtotal {usd(Number(p.subtotal_usd))} + IVA ({Number(p.iva_porcentaje || 16)}%) {usd(Number(p.iva_usd))} + Envío {usd(Number(p.costo_envio_usd))}
+                          </p>
+                        )}
                       </div>
                       {pagosDe(p.id).filter((x) => x.verificado && x.comprobante_url).map((pv) => (
                         <button
@@ -510,7 +520,7 @@ export default function ControlDelivery() {
       <Hoja abierta={!!cobrar} onCerrar={() => setCobrar(null)} titulo={`Pago delivery #${cobrar?.numero ?? ''}`}>
         {cobrar && (
           <FormPago pedidoId={cobrar.id} tasa={tasa}
-            sugerido={Math.max(0, Number(cobrar.subtotal_usd) + Number(cobrar.costo_envio_usd) - pagado(cobrar.id))}
+            sugerido={Math.max(0, Number(cobrar.subtotal_usd) + Number(cobrar.iva_usd || 0) + Number(cobrar.costo_envio_usd) - pagado(cobrar.id))}
             onListo={() => { setCobrar(null); cargar(); }} />
         )}
       </Hoja>

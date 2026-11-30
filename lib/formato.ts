@@ -6,6 +6,10 @@ const num = (n: number) =>
 export const usd = (n: number) => '$' + num(n);
 export const bs = (n: number) => 'Bs. ' + num(n);
 export const aBs = (montoUsd: number, tasa: number) => Math.round(montoUsd * tasa * 100) / 100;
+export const IVA_DEFECTO = 16;
+export const calcIva = (subtotal: number, pct = IVA_DEFECTO) => Math.round(Number(subtotal || 0) * pct) / 100;
+export const totalConIva = (subtotal: number, iva: number, envio = 0) =>
+  Math.round((Number(subtotal || 0) + Number(iva || 0) + Number(envio || 0)) * 100) / 100;
 
 export const hora = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Caracas' });

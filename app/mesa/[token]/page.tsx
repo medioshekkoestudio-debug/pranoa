@@ -19,6 +19,7 @@ export default async function PaginaMesa({ params }: { params: { token: string }
       categorias={categorias}
       productosIniciales={productos}
       tasa={Number(ajustes.tasa_bs)}
+      ivaPct={Number(ajustes.iva_porcentaje ?? 16)}
       requiereAprobacion={ajustes.qr_requiere_aprobacion}
     />
   );

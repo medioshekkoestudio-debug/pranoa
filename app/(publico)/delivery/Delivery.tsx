@@ -7,7 +7,7 @@ import { Hoja } from '@/components/Hoja';
 import { paraEnviar, useCarrito } from '@/lib/carrito';
 import { useProductosVivos } from '@/lib/useProductosVivos';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
-import { aBs, bs, mensajeError, usd } from '@/lib/formato';
+import { IVA_DEFECTO, aBs, bs, calcIva, mensajeError, totalConIva, usd } from '@/lib/formato';
 import type { Ajustes, Categoria, MetodoPagoConfig, Producto, Zona } from '@/lib/tipos';
 
 export function Delivery({
@@ -77,10 +77,12 @@ export function Delivery({
     setTimeout(() => setCopiado((prev) => (prev === clave ? null : prev)), 1800);
   }
 
+  const ivaPct = Number(ajustes.iva_porcentaje ?? IVA_DEFECTO);
   const metodoSel = metodosPago.find((m) => m.id === metodoId) || metodosPago[0];
   const zona = zonas.find((z) => z.id === f.zona);
   const envio = zona ? Number(zona.tarifa_usd) : 0;
-  const total = carrito.total + envio;
+  const iva = calcIva(carrito.total, ivaPct);
+  const total = totalConIva(carrito.total, iva, envio);
 
   async function subirRecibo(archivo: File) {
     if (archivo.size > 5 * 1024 * 1024) {
@@ -160,14 +162,14 @@ export function Delivery({
           className="btn-naranja fixed inset-x-4 z-30 mx-auto max-w-md shadow-lg"
           style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}
         >
-          Ver mi pedido ({carrito.unidades}) · {usd(carrito.total)}
+          Ver mi pedido ({carrito.unidades}) · {usd(totalConIva(carrito.total, iva))} (IVA incl.)
         </button>
       )}
 
       <Hoja abierta={abierta} onCerrar={() => setAbierta(false)} titulo={paso === 1 ? 'Tu pedido' : 'Datos de entrega y pago'}>
         {paso === 1 ? (
           <>
-            <ResumenCarrito items={carrito.items} cambiar={carrito.cambiar} tasa={tasa} />
+            <ResumenCarrito items={carrito.items} cambiar={carrito.cambiar} tasa={tasa} ivaPct={ivaPct} />
             {carrito.unidades > 0 && (
               <button className="btn-primario mt-5 w-full" onClick={() => setPaso(2)}>Continuar</button>
             )}
@@ -369,7 +371,8 @@ export function Delivery({
             )}
 
             <div className="space-y-1 border-t border-ciruela/10 pt-3 text-sm">
-              <div className="flex justify-between"><span>Platos</span><span>{usd(carrito.total)}</span></div>
+              <div className="flex justify-between"><span>Platos (Subtotal)</span><span>{usd(carrito.total)}</span></div>
+              <div className="flex justify-between text-taupe"><span>IVA ({ivaPct}%)</span><span>{usd(iva)}</span></div>
               <div className="flex justify-between"><span>Envío</span><span>{zona ? usd(envio) : '—'}</span></div>
               <div className="flex justify-between text-base font-bold"><span>Total</span><span>{usd(total)}</span></div>
               {tasa > 0 && <p className="text-right text-taupe">{bs(aBs(total, tasa))}</p>}

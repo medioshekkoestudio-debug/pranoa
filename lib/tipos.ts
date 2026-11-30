@@ -11,6 +11,7 @@ export interface Ajustes {
   instagram: string | null; horario: string | null; tasa_bs: number; tasa_fuente: string | null;
   tasa_actualizada: string | null; qr_requiere_aprobacion: boolean; delivery_activo: boolean;
   pago_movil_datos: string | null; zelle_datos: string | null; alerta_minutos: number;
+  iva_porcentaje?: number;
 }
 export interface Categoria { id: string; nombre: string; orden: number; activa: boolean }
 export interface Producto {
@@ -48,7 +49,8 @@ export interface PedidoItem {
 export interface Pedido {
   id: string; numero: number; tipo: 'mesa' | 'delivery'; estado: EstadoPedido; origen: 'qr' | 'web' | 'personal';
   mesa_id: string | null; cuenta_id: string | null; cliente_nombre: string | null; cliente_telefono: string | null;
-  direccion: string | null; zona_id: string | null; costo_envio_usd: number; subtotal_usd: number; notas: string | null;
+  direccion: string | null; zona_id: string | null; costo_envio_usd: number; subtotal_usd: number;
+  iva_usd?: number; iva_porcentaje?: number; notas: string | null;
   mesonero_id: string | null; motorizado_id: string | null; token_publico: string; created_at: string;
   aprobado_at: string | null; iniciado_at: string | null; listo_at: string | null; cerrado_at: string | null;
   editado_at?: string | null;

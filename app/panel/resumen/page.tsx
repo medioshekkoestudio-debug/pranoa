@@ -8,10 +8,11 @@ import { METODO_TEXTO, bs, hoyVE, usd } from '@/lib/formato';
 import type { MetodoPago } from '@/lib/tipos';
 
 interface Resumen {
+  subtotal_usd?: number; iva_usd?: number; envio_usd?: number;
   ventas_usd: number; pedidos: number; pedidos_mesa: number; pedidos_delivery: number; cancelados: number; cobrado_usd: number;
   por_metodo: Record<string, { usd: number; bs: number; n: number }>;
   top_platos: { nombre: string; cantidad: number; usd: number }[];
-  por_dia: { dia: string; usd: number; n: number }[];
+  por_dia: { dia: string; usd: number; iva_usd?: number; n: number }[];
   tiempo_cocina_min: number | null;
 }
 
@@ -86,10 +87,11 @@ export default function PaginaResumen() {
 
         {!r ? <p className="text-taupe">Cargando…</p> : (
           <>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
               {[
-                ['Ventas', usd(r.ventas_usd)],
-                ['Cobrado', usd(r.cobrado_usd)],
+                ['Ventas (con IVA)', usd(r.ventas_usd), r.subtotal_usd != null ? `Base imponible: ${usd(r.subtotal_usd)}` : ''],
+                ['IVA recaudado', usd(r.iva_usd || 0), 'Impuesto legal (16%)'],
+                ['Cobrado', usd(r.cobrado_usd), ''],
                 ['Pedidos', `${r.pedidos}`, `${r.pedidos_mesa} sala · ${r.pedidos_delivery} delivery`],
                 ['Ticket promedio', usd(ticket), r.tiempo_cocina_min != null ? `Cocina: ${r.tiempo_cocina_min} min prom.` : ''],
               ].map(([t, v, s]) => (

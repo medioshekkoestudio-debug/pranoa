@@ -5,7 +5,8 @@ import { ESTADO_TEXTO, hora, usd } from '@/lib/formato';
 import type { EstadoPedido } from '@/lib/tipos';
 
 interface Datos {
-  numero: number; estado: EstadoPedido; subtotal_usd: number; costo_envio_usd: number; created_at: string;
+  numero: number; estado: EstadoPedido; subtotal_usd: number; iva_usd?: number; iva_porcentaje?: number;
+  costo_envio_usd: number; created_at: string;
   cliente_nombre: string; zona: string; motorizado: string | null;
   items: { nombre: string; cantidad: number; precio_usd: number }[];
 }
@@ -59,8 +60,14 @@ export function Seguimiento({ token, whatsapp }: { token: string; whatsapp: stri
         {d.items.map((it, i) => (
           <div key={i} className="flex justify-between py-0.5"><span>{it.cantidad} × {it.nombre}</span><span>{usd(it.precio_usd * it.cantidad)}</span></div>
         ))}
-        <div className="mt-2 flex justify-between border-t border-ciruela/10 pt-2"><span>Envío ({d.zona})</span><span>{usd(d.costo_envio_usd)}</span></div>
-        <div className="flex justify-between font-bold"><span>Total</span><span>{usd(Number(d.subtotal_usd) + Number(d.costo_envio_usd))}</span></div>
+        <div className="mt-2 space-y-1 border-t border-ciruela/10 pt-2">
+          <div className="flex justify-between text-taupe"><span>Subtotal</span><span>{usd(Number(d.subtotal_usd))}</span></div>
+          {Number(d.iva_usd || 0) > 0 && (
+            <div className="flex justify-between text-taupe"><span>IVA ({Number(d.iva_porcentaje || 16)}%)</span><span>{usd(Number(d.iva_usd))}</span></div>
+          )}
+          <div className="flex justify-between"><span>Envío ({d.zona})</span><span>{usd(d.costo_envio_usd)}</span></div>
+          <div className="flex justify-between font-bold"><span>Total</span><span>{usd(Number(d.subtotal_usd) + Number(d.iva_usd || 0) + Number(d.costo_envio_usd))}</span></div>
+        </div>
       </div>
       <p className="text-center text-sm text-taupe">Guarda este enlace para ver cómo va tu pedido.</p>
       {whatsapp && (

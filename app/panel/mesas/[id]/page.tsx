@@ -106,12 +106,16 @@ export default function DetalleMesa() {
 
   const validos = pedidos.filter((p) => p.estado !== 'cancelado');
   const items = validos.flatMap((p) => p.pedido_items || []);
-  const total = validos.reduce((s, p) => s + Number(p.subtotal_usd), 0);
+  const subtotal = validos.reduce((s, p) => s + Number(p.subtotal_usd), 0);
+  const ivaTotal = validos.reduce((s, p) => s + Number(p.iva_usd || 0), 0);
+  const total = Math.round((subtotal + ivaTotal) * 100) / 100;
   const pagado = pagos.filter((p) => p.verificado).reduce((s, p) => s + Number(p.monto_usd), 0);
   const pendiente = Math.max(0, Math.round((total - pagado) * 100) / 100);
   const puestos = Array.from(new Set(items.map((i) => i.comensal))).sort((a, b) => a - b);
+  const factorIva = subtotal > 0 ? ivaTotal / subtotal : 0;
   const porPuesto = puestos.map((n) => {
-    const sub = items.filter((i) => i.comensal === n).reduce((s, i) => s + i.precio_usd * i.cantidad, 0);
+    const subBase = items.filter((i) => i.comensal === n).reduce((s, i) => s + i.precio_usd * i.cantidad, 0);
+    const sub = Math.round(subBase * (1 + factorIva) * 100) / 100;
     const pag = pagos.filter((p) => p.comensal === n && p.verificado).reduce((s, p) => s + Number(p.monto_usd), 0);
     return { n, subtotal: sub, pendiente: Math.max(0, Math.round((sub - pag) * 100) / 100) };
   });
@@ -141,6 +145,9 @@ export default function DetalleMesa() {
                 <div>
                   <p className="text-sm text-taupe">Abierta hace {minutosDesde(cuenta.abierta_at, ahora)} min</p>
                   <p className="text-2xl font-bold">{usd(total)}</p>
+                  {ivaTotal > 0 && (
+                    <p className="text-xs text-taupe">Subtotal {usd(subtotal)} + IVA {usd(ivaTotal)}</p>
+                  )}
                   {tasa > 0 && <p className="text-sm text-taupe">{bs(aBs(total, tasa))}</p>}
                 </div>
                 <div className="flex flex-col gap-2">
@@ -350,7 +357,17 @@ export default function DetalleMesa() {
 
       <Hoja abierta={hoja === 'factura'} onCerrar={() => setHoja('')} titulo={`Solicitar factura · Mesa ${mesa.nombre || mesa.numero}`}>
         <form onSubmit={enviarSolicitudFactura} className="space-y-3">
-          <div className="rounded-xl bg-crema/70 p-3 text-sm">
+          <div className="space-y-1 rounded-xl bg-crema/70 p-3 text-sm">
+            <div className="flex justify-between text-xs text-taupe">
+              <span>Subtotal</span>
+              <span>{usd(subtotal)}</span>
+            </div>
+            {ivaTotal > 0 && (
+              <div className="flex justify-between text-xs text-taupe">
+                <span>IVA</span>
+                <span>{usd(ivaTotal)}</span>
+              </div>
+            )}
             <div className="flex justify-between font-bold">
               <span>Total de la cuenta</span>
               <span>{usd(total)}</span>

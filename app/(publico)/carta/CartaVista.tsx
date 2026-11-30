@@ -3,12 +3,13 @@ import Link from 'next/link';
 import { CartaInteractiva } from '@/components/CartaInteractiva';
 import { useCarrito } from '@/lib/carrito';
 import { useProductosVivos } from '@/lib/useProductosVivos';
-import { usd } from '@/lib/formato';
+import { IVA_DEFECTO, calcIva, totalConIva, usd } from '@/lib/formato';
 import type { Categoria, Producto } from '@/lib/tipos';
 
-export function CartaVista({ categorias, productosIniciales, tasa }: { categorias: Categoria[]; productosIniciales: Producto[]; tasa: number }) {
+export function CartaVista({ categorias, productosIniciales, tasa, ivaPct = IVA_DEFECTO }: { categorias: Categoria[]; productosIniciales: Producto[]; tasa: number; ivaPct?: number }) {
   const productos = useProductosVivos(productosIniciales);
   const carrito = useCarrito('pranoa-carrito-delivery');
+  const totalConImp = totalConIva(carrito.total, calcIva(carrito.total, ivaPct));
 
   return (
     <>
@@ -28,7 +29,7 @@ export function CartaVista({ categorias, productosIniciales, tasa }: { categoria
           className="btn-naranja fixed inset-x-4 z-30 mx-auto max-w-md shadow-lg"
           style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}
         >
-          Ver mi pedido ({carrito.unidades}) · {usd(carrito.total)} →
+          Ver mi pedido ({carrito.unidades}) · {usd(totalConImp)} (IVA incl.) →
         </Link>
       )}
     </>

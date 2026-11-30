@@ -59,7 +59,7 @@ export default function Caja() {
     const ids = cs.map((x) => x.id);
     if (ids.length) {
       const [p, pg] = await Promise.all([
-        sb.from('pedidos').select('id, cuenta_id, subtotal_usd, estado').in('cuenta_id', ids).neq('estado', 'cancelado'),
+        sb.from('pedidos').select('id, cuenta_id, subtotal_usd, iva_usd, estado').in('cuenta_id', ids).neq('estado', 'cancelado'),
         sb.from('pagos').select('cuenta_id, monto_usd, verificado').in('cuenta_id', ids),
       ]);
       setPedidos((p.data || []) as Pedido[]);
@@ -69,7 +69,8 @@ export default function Caja() {
 
   useTiempoReal(['pagos', 'cuentas', 'pedidos', 'llamadas', 'ajustes', 'reservas'], cargar, 30000);
 
-  const totalCuenta = (id: string) => pedidos.filter((p) => p.cuenta_id === id).reduce((s, p) => s + Number(p.subtotal_usd), 0);
+  const totalCuenta = (id: string) =>
+    pedidos.filter((p) => p.cuenta_id === id).reduce((s, p) => s + Number(p.subtotal_usd) + Number(p.iva_usd || 0), 0);
   const pagadoCuenta = (id: string) => pagosCuentas.filter((p) => p.cuenta_id === id && p.verificado).reduce((s, p) => s + Number(p.monto_usd), 0);
   const porMetodo = hoy.reduce<Record<string, { usd: number; bs: number }>>((acc, p) => {
     acc[p.metodo] = acc[p.metodo] || { usd: 0, bs: 0 };

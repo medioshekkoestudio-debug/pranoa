@@ -1,19 +1,22 @@
 'use client';
 import type { ItemCarrito } from '@/lib/tipos';
-import { aBs, bs, usd } from '@/lib/formato';
+import { IVA_DEFECTO, aBs, bs, calcIva, totalConIva, usd } from '@/lib/formato';
 
-/** Lista editable de lo que se va a pedir */
+/** Lista editable de lo que se va a pedir (incluye desglose de Subtotal + IVA + Total) */
 export function ResumenCarrito({
-  items, cambiar, tasa, conComensal = false, maxComensales = 12,
+  items, cambiar, tasa, conComensal = false, maxComensales = 12, ivaPct = IVA_DEFECTO,
 }: {
   items: ItemCarrito[];
   cambiar: (i: number, c: Partial<ItemCarrito>) => void;
   tasa: number;
   conComensal?: boolean;
   maxComensales?: number;
+  ivaPct?: number;
 }) {
   if (!items.length) return <p className="py-6 text-center text-taupe">Aún no has agregado platos.</p>;
-  const total = items.reduce((s, x) => s + x.precio_usd * x.cantidad, 0);
+  const subtotal = items.reduce((s, x) => s + x.precio_usd * x.cantidad, 0);
+  const iva = calcIva(subtotal, ivaPct);
+  const total = totalConIva(subtotal, iva);
   return (
     <div className="space-y-3">
       {items.map((it, i) => (
@@ -50,12 +53,22 @@ export function ResumenCarrito({
           </div>
         </div>
       ))}
-      <div className="flex items-baseline justify-between border-t border-ciruela/10 pt-3">
-        <span className="font-semibold">Total</span>
-        <span className="text-right">
-          <span className="text-lg font-bold">{usd(total)}</span>
-          {tasa > 0 && <span className="block text-sm text-taupe">{bs(aBs(total, tasa))}</span>}
-        </span>
+      <div className="space-y-1 border-t border-ciruela/10 pt-3 text-sm">
+        <div className="flex justify-between text-taupe">
+          <span>Subtotal</span>
+          <span>{usd(subtotal)}</span>
+        </div>
+        <div className="flex justify-between text-taupe">
+          <span>IVA ({ivaPct}%)</span>
+          <span>{usd(iva)}</span>
+        </div>
+        <div className="flex items-baseline justify-between pt-1">
+          <span className="font-semibold">Total (IVA incl.)</span>
+          <span className="text-right">
+            <span className="text-lg font-bold">{usd(total)}</span>
+            {tasa > 0 && <span className="block text-sm text-taupe">{bs(aBs(total, tasa))}</span>}
+          </span>
+        </div>
       </div>
     </div>
   );

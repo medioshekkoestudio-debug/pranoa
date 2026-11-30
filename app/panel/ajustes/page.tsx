@@ -12,6 +12,7 @@ const CAMPOS: Campo[] = [
   { k: 'whatsapp', t: 'WhatsApp Business', ayuda: 'Con código de país, solo números: 584121234567' },
   { k: 'instagram', t: 'Instagram', ayuda: '@pranoa' },
   { k: 'alerta_minutos', t: 'Alerta de demora en cocina (minutos)', tipo: 'numero' },
+  { k: 'iva_porcentaje', t: 'IVA legal (%)', tipo: 'numero', ayuda: 'Alícuota general vigente en Venezuela (16%). Se suma automáticamente a cada pedido.' },
   { k: 'qr_requiere_aprobacion', t: 'Los pedidos del QR los confirma el mesonero antes de ir a cocina', tipo: 'si' },
   { k: 'delivery_activo', t: 'Delivery abierto', tipo: 'si' },
 ];

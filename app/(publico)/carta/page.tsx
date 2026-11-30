@@ -11,7 +11,7 @@ export default async function Carta() {
     <main>
       <Encabezado titulo="Nuestra carta" subtitulo="Precios en dólares y bolívares a la tasa del día." />
       <div className="mx-auto max-w-5xl px-4">
-        <CartaVista categorias={categorias} productosIniciales={productos} tasa={Number(ajustes.tasa_bs)} />
+        <CartaVista categorias={categorias} productosIniciales={productos} tasa={Number(ajustes.tasa_bs)} ivaPct={Number(ajustes.iva_porcentaje ?? 16)} />
       </div>
     </main>
   );

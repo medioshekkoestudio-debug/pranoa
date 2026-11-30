@@ -179,7 +179,7 @@ export default function Mesas() {
                   const e = estadoMesa(m.id, cuentas, pedidos, llamadas);
                   const cuenta = cuentas.find((c) => c.mesa_id === m.id);
                   const pedidosMesa = cuenta ? pedidos.filter((p) => p.cuenta_id === cuenta.id && p.estado !== 'cancelado') : [];
-                  const total = pedidosMesa.reduce((s, p) => s + Number(p.subtotal_usd), 0);
+                  const total = pedidosMesa.reduce((s, p) => s + Number(p.subtotal_usd) + Number(p.iva_usd || 0), 0);
                   const pendienteCocina = pedidosMesa.find((p) => ['por_aprobar', 'nuevo', 'preparando', 'listo'].includes(p.estado));
                   const mins = pendienteCocina ? minutosDesde(pendienteCocina.created_at, ahora) : cuenta ? minutosDesde(cuenta.abierta_at, ahora) : 0;
                   return (
