@@ -6,7 +6,7 @@ import { fechaLarga, hoyVE, mensajeError } from '@/lib/formato';
 const HORAS = ['12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00'];
 
 export function FormReserva() {
-  const [f, setF] = useState({ nombre: '', telefono: '', fecha: hoyVE(), hora: '19:00', personas: 2, ambiente: 'salon', notas: '' });
+  const [f, setF] = useState({ nombre: '', telefono: '', fecha: hoyVE(), hora: '19:00', personas: 2, notas: '' });
   const [estado, setEstado] = useState<'' | 'enviando' | 'ok'>('');
   const [error, setError] = useState('');
 
@@ -16,7 +16,7 @@ export function FormReserva() {
     setError('');
     const { error } = await supabaseNavegador().rpc('crear_reserva', {
       p_nombre: f.nombre, p_telefono: f.telefono, p_fecha: f.fecha, p_hora: f.hora,
-      p_personas: f.personas, p_ambiente: f.ambiente, p_notas: f.notas || null,
+      p_personas: f.personas, p_ambiente: 'salon', p_notas: f.notas || null,
     });
     if (error) { setError(mensajeError(error)); setEstado(''); return; }
     setEstado('ok');
@@ -55,17 +55,6 @@ export function FormReserva() {
           <button type="button" className="h-11 w-11 rounded-full bg-crema text-xl font-bold" onClick={() => setF({ ...f, personas: Math.max(1, f.personas - 1) })}>−</button>
           <span className="w-8 text-center text-xl font-bold">{f.personas}</span>
           <button type="button" className="h-11 w-11 rounded-full bg-crema text-xl font-bold" onClick={() => setF({ ...f, personas: Math.min(40, f.personas + 1) })}>+</button>
-        </div>
-      </div>
-      <div>
-        <p className="etiqueta">Ambiente</p>
-        <div className="grid grid-cols-2 gap-2">
-          {[['salon', 'Salón principal'], ['terraza', 'Terraza']].map(([v, t]) => (
-            <button type="button" key={v} onClick={() => setF({ ...f, ambiente: v })}
-              className={`rounded-xl border px-3 py-3 font-semibold ${f.ambiente === v ? 'border-oliva bg-oliva text-white' : 'border-ciruela/15 bg-white'}`}>
-              {t}
-            </button>
-          ))}
         </div>
       </div>
       <div>

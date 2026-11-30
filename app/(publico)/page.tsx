@@ -70,7 +70,7 @@ export default async function Inicio() {
         {[
           { href: '/carta', t: 'Nuestra carta', d: 'Fotos, descripciones y alérgenos de cada plato.', c: 'bg-white text-ciruela' },
           { href: '/delivery', t: 'Delivery en Valencia', d: 'Pide desde casa: el envío se calcula según tu zona.', c: 'bg-naranja text-white' },
-          { href: '/reservas', t: 'Reserva tu mesa', d: 'Salón principal o terraza, tú eliges.', c: 'bg-ciruela text-crema' },
+          { href: '/reservas', t: 'Reserva tu mesa', d: 'Asegura tu mesa en nuestro salón principal.', c: 'bg-ciruela text-crema' },
         ].map((x) => (
           <Link key={x.href} href={x.href} className={`rounded-2xl px-5 pb-5 pt-7 shadow-sm transition hover:-translate-y-0.5 ${x.c}`}>
             <p className="text-lg font-bold">{x.t}</p>

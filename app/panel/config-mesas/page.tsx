@@ -130,13 +130,6 @@ export default function ConfigMesas() {
             />
           </div>
           <div>
-            <label className="etiqueta">Ambiente</label>
-            <select className="campo" value={f.ambiente} onChange={(e) => setF({ ...f, ambiente: e.target.value as Mesa['ambiente'] })}>
-              <option value="salon">Salón</option>
-              <option value="terraza">Terraza</option>
-            </select>
-          </div>
-          <div>
             <label className="etiqueta">Puestos / sillas</label>
             <input
               className="campo w-24"
@@ -152,7 +145,7 @@ export default function ConfigMesas() {
         </form>
 
         <p className="text-sm text-taupe print:hidden">
-          Define el nombre, ambiente y cantidad de puestos de cada mesa. Cada mesa mantiene un QR estático que apunta a <b>{DOMINIO_QR.replace('https://', '')}</b>.
+          Define el nombre y cantidad de puestos de cada mesa del salón principal. Cada mesa mantiene un QR estático que apunta a <b>{DOMINIO_QR.replace('https://', '')}</b>.
         </p>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-3">
@@ -209,7 +202,7 @@ export default function ConfigMesas() {
                   <>
                     <p className="mt-1 text-xl font-bold">Mesa {etiqueta}</p>
                     <p className="text-xs font-medium text-oliva print:hidden">
-                      {m.ambiente === 'salon' ? 'Salón' : 'Terraza'} · {m.capacidad} {m.capacidad === 1 ? 'puesto' : 'puestos'}
+                      Salón principal · {m.capacidad} {m.capacidad === 1 ? 'puesto' : 'puestos'}
                     </p>
                     <p className="text-xs text-taupe">Escanea para ver la carta y pedir</p>
 
@@ -236,14 +229,6 @@ export default function ConfigMesas() {
                     </div>
 
                     <div className="mt-2.5 flex flex-wrap justify-center gap-1 print:hidden">
-                      <select
-                        className="rounded-full border border-ciruela/15 px-2 py-1 text-xs"
-                        value={m.ambiente}
-                        onChange={(e) => actualizar(m.id, { ambiente: e.target.value as Mesa['ambiente'] })}
-                      >
-                        <option value="salon">Salón</option>
-                        <option value="terraza">Terraza</option>
-                      </select>
                       <button
                         type="button"
                         className="btn-chico bg-crema text-xs"

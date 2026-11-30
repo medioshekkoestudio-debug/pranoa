@@ -168,38 +168,34 @@ export default function Mesas() {
         {!cargado && <p className="text-taupe">Cargando mesas…</p>}
         {cargado && mesas.length === 0 && <p className="tarjeta">No hay mesas. El administrador las crea en «Mesas y QR».</p>}
 
-        {(['salon', 'terraza'] as const).map((amb) => {
-          const lista = mesas.filter((m) => m.ambiente === amb);
-          if (!lista.length) return null;
-          return (
-            <section key={amb}>
-              <h2 className="mb-2 font-bold">{amb === 'salon' ? 'Salón principal' : 'Terraza'}</h2>
-              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-                {lista.map((m) => {
-                  const e = estadoMesa(m.id, cuentas, pedidos, llamadas);
-                  const cuenta = cuentas.find((c) => c.mesa_id === m.id);
-                  const pedidosMesa = cuenta ? pedidos.filter((p) => p.cuenta_id === cuenta.id && p.estado !== 'cancelado') : [];
-                  const total = pedidosMesa.reduce((s, p) => s + Number(p.subtotal_usd) + Number(p.iva_usd || 0), 0);
-                  const pendienteCocina = pedidosMesa.find((p) => ['por_aprobar', 'nuevo', 'preparando', 'listo'].includes(p.estado));
-                  const mins = pendienteCocina ? minutosDesde(pendienteCocina.created_at, ahora) : cuenta ? minutosDesde(cuenta.abierta_at, ahora) : 0;
-                  return (
-                    <Link key={m.id} href={`/panel/mesas/${m.id}`}
-                      className={`flex aspect-square flex-col items-center justify-center rounded-2xl p-2 text-center shadow-sm transition active:scale-95 ${ESTILO_MESA[e].fondo} ${ESTILO_MESA[e].texto}`}>
-                      <span className="text-2xl font-bold sm:text-3xl">{m.nombre || m.numero}</span>
-                      <span className="text-xs font-semibold">{ESTILO_MESA[e].nombre}</span>
-                      <span className="text-[0.65rem] opacity-80">{m.capacidad} puestos</span>
-                      {cuenta && (
-                        <span className="mt-1 rounded-full bg-black/15 px-2 py-0.5 text-[0.68rem] font-semibold">
-                          ${total.toFixed(2)} · ⏱ {mins} min
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+        {mesas.length > 0 && (
+          <section>
+            <h2 className="mb-2 font-bold">Salón principal</h2>
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {mesas.map((m) => {
+                const e = estadoMesa(m.id, cuentas, pedidos, llamadas);
+                const cuenta = cuentas.find((c) => c.mesa_id === m.id);
+                const pedidosMesa = cuenta ? pedidos.filter((p) => p.cuenta_id === cuenta.id && p.estado !== 'cancelado') : [];
+                const total = pedidosMesa.reduce((s, p) => s + Number(p.subtotal_usd) + Number(p.iva_usd || 0), 0);
+                const pendienteCocina = pedidosMesa.find((p) => ['por_aprobar', 'nuevo', 'preparando', 'listo'].includes(p.estado));
+                const mins = pendienteCocina ? minutosDesde(pendienteCocina.created_at, ahora) : cuenta ? minutosDesde(cuenta.abierta_at, ahora) : 0;
+                return (
+                  <Link key={m.id} href={`/panel/mesas/${m.id}`}
+                    className={`flex aspect-square flex-col items-center justify-center rounded-2xl p-2 text-center shadow-sm transition active:scale-95 ${ESTILO_MESA[e].fondo} ${ESTILO_MESA[e].texto}`}>
+                    <span className="text-2xl font-bold sm:text-3xl">{m.nombre || m.numero}</span>
+                    <span className="text-xs font-semibold">{ESTILO_MESA[e].nombre}</span>
+                    <span className="text-[0.65rem] opacity-80">{m.capacidad} puestos</span>
+                    {cuenta && (
+                      <span className="mt-1 rounded-full bg-black/15 px-2 py-0.5 text-[0.68rem] font-semibold">
+                        ${total.toFixed(2)} · ⏱ {mins} min
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </main>
     </>
   );

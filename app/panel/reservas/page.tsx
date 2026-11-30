@@ -110,8 +110,7 @@ export default function Reservas() {
       return (
         r.nombre.toLowerCase().includes(q) ||
         r.telefono.toLowerCase().includes(q) ||
-        (r.notas || '').toLowerCase().includes(q) ||
-        (r.ambiente === 'salon' ? 'salón salon' : 'terraza').includes(q)
+        (r.notas || '').toLowerCase().includes(q)
       );
     });
   }, [historial, filtroEstado, busqueda]);
@@ -198,7 +197,7 @@ export default function Reservas() {
               </div>
               <input
                 className="campo py-2 text-sm"
-                placeholder="Buscar por nombre, teléfono, ambiente o notas…"
+                placeholder="Buscar por nombre, teléfono o notas…"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
               />
@@ -223,7 +222,7 @@ export default function Reservas() {
                             <span className={`chip ${COLOR[r.estado]}`}>{TEXTO_ESTADO[r.estado]}</span>
                           </div>
                           <p className="mt-0.5 text-xs text-taupe capitalize">
-                            {fechaLarga(r.fecha)} · {r.hora.slice(0, 5)} · {r.personas} {r.personas === 1 ? 'persona' : 'personas'} · {r.ambiente === 'salon' ? 'Salón' : 'Terraza'}
+                            {fechaLarga(r.fecha)} · {r.hora.slice(0, 5)} · {r.personas} {r.personas === 1 ? 'persona' : 'personas'} · Salón principal
                           </p>
                         </div>
                         <span className="shrink-0 text-xs font-semibold text-oliva">
@@ -251,7 +250,7 @@ export default function Reservas() {
                             <p className="capitalize"><b>Fecha reservada:</b> {fechaLarga(r.fecha)}</p>
                             <p><b>Hora:</b> {r.hora.slice(0, 5)}</p>
                             <p><b>Personas:</b> {r.personas}</p>
-                            <p><b>Ambiente:</b> {r.ambiente === 'salon' ? 'Salón principal' : 'Terraza'}</p>
+                            <p><b>Ambiente:</b> Salón principal</p>
                             <p className="sm:col-span-2"><b>Solicitada el:</b> {fechaCorta(r.created_at)} · {hora(r.created_at)}</p>
                             {r.notas && <p className="sm:col-span-2"><b>Notas:</b> {r.notas}</p>}
                           </div>
@@ -297,7 +296,7 @@ export default function Reservas() {
                           <div>
                             <p className="font-semibold">{r.hora.slice(0, 5)} · {r.nombre} · {r.personas} pers.</p>
                             <p className="text-sm text-taupe">
-                              {r.ambiente === 'salon' ? 'Salón' : 'Terraza'} ·{' '}
+                              Salón principal ·{' '}
                               <a className="font-semibold text-oliva" href={`tel:${r.telefono}`}>{r.telefono}</a>
                               {' · '}
                               <a

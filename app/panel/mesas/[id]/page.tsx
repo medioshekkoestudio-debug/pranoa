@@ -132,7 +132,7 @@ export default function DetalleMesa() {
         {!cuenta ? (
           <div className="tarjeta text-center">
             <p className="text-lg font-semibold">Mesa libre</p>
-            <p className="text-sm text-taupe">{mesa.ambiente === 'salon' ? 'Salón' : 'Terraza'} · {mesa.capacidad} puestos</p>
+            <p className="text-sm text-taupe">Salón principal · {mesa.capacidad} puestos</p>
             <div className="mt-4 flex justify-center gap-2">
               <button className="btn-secundario" onClick={() => hacer(rpc('abrir_mesa', { p_mesa: mesa.id })).then(cargar)}>Sentar clientes</button>
               <button className="btn-primario" onClick={() => { setPedidoEditar(null); setHoja('pedido'); }}>Tomar pedido</button>
