@@ -1,7 +1,7 @@
 'use client';
 import Image from 'next/image';
 import Link from 'next/link';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { Logo } from './Logo';
 import type { Perfil } from '@/lib/tipos';
 import { NOMBRE_ROL } from '@/lib/permisos';
@@ -9,9 +9,42 @@ import { NOMBRE_ROL } from '@/lib/permisos';
 // Contexto del perfil activo — lo provee MarcoPanel, lo consume CabeceraPanel
 export const ContextoPerfilCabecera = createContext<Perfil | null>(null);
 
+function RelojHeader({ oscuro }: { oscuro: boolean }) {
+  const [horaTxt, setHoraTxt] = useState('');
+
+  useEffect(() => {
+    const actualizar = () =>
+      setHoraTxt(
+        new Date().toLocaleTimeString('es-VE', {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'America/Caracas',
+        }),
+      );
+    actualizar();
+    const t = setInterval(actualizar, 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (!horaTxt) return null;
+
+  return (
+    <span
+      className={`shrink-0 rounded-xl px-2.5 py-1 text-base font-extrabold tracking-tight tabular-nums sm:px-3 sm:text-2xl ${
+        oscuro
+          ? 'bg-white/15 text-crema ring-1 ring-white/15'
+          : 'bg-white/85 text-ciruela shadow-sm ring-1 ring-ciruela/10'
+      }`}
+      aria-label={`Hora actual ${horaTxt}`}
+    >
+      {horaTxt}
+    </span>
+  );
+}
+
 /** Cabecera unificada del panel según la interfaz oficial Pranoa:
  *  Logo Pranoa en blanco a la izquierda · Título de la sección SIEMPRE CENTRADO ·
- *  Acciones + pill del perfil activo + icono de usuario a la derecha.
+ *  Reloj grande + acciones + pill del perfil activo + icono de usuario a la derecha.
  */
 export function CabeceraPanel({ titulo, children, oscuro = false }: { titulo: string; children?: React.ReactNode; oscuro?: boolean }) {
   const perfil = useContext(ContextoPerfilCabecera);
@@ -31,14 +64,15 @@ export function CabeceraPanel({ titulo, children, oscuro = false }: { titulo: st
         </div>
 
         <h1
-          className={`max-w-[44vw] truncate text-center text-base font-bold sm:max-w-none sm:text-xl ${
+          className={`max-w-[36vw] truncate text-center text-base font-bold sm:max-w-none sm:text-xl ${
             oscuro ? 'text-crema' : 'text-ciruela'
           }`}
         >
           {titulo}
         </h1>
 
-        <div className="flex shrink-0 items-center justify-self-end gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center justify-self-end gap-1.5 sm:gap-2.5">
+          <RelojHeader oscuro={oscuro} />
           {children}
           {perfil && (
             <Link
@@ -47,7 +81,7 @@ export function CabeceraPanel({ titulo, children, oscuro = false }: { titulo: st
               title={`${perfil.nombre} · ${NOMBRE_ROL[perfil.rol]}`}
             >
               <span
-                className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold tracking-wide text-white shadow-sm sm:px-2.5 sm:py-1 sm:text-xs ${
+                className={`hidden rounded-full px-2.5 py-1 text-xs font-semibold tracking-wide text-white shadow-sm md:inline-block ${
                   oscuro ? 'bg-naranja/90' : 'bg-taupe-oscuro'
                 }`}
               >

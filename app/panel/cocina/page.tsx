@@ -119,9 +119,6 @@ export default function Cocina() {
             </span>
           )}
         </button>
-        <span className="hidden text-xs opacity-75 sm:inline">
-          {new Date(ahora).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' })}
-        </span>
       </CabeceraPanel>
 
       {/* Panel desplegable de campana de alertas */}
