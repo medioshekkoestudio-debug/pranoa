@@ -5,7 +5,7 @@ import { usePerfil } from '../MarcoPanel';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { useTiempoReal } from '@/lib/tiempoReal';
 import { fechaLarga, hora, hoyVE } from '@/lib/formato';
-import type { Reserva } from '@/lib/tipos';
+import type { Mesa, Reserva } from '@/lib/tipos';
 
 const COLOR: Record<Reserva['estado'], string> = {
   pendiente: 'bg-amber-400 text-ciruela',
@@ -43,6 +43,7 @@ export default function Reservas() {
   const hoy = hoyVE();
   const [activas, setActivas] = useState<Reserva[]>([]);
   const [historial, setHistorial] = useState<Reserva[]>([]);
+  const [mesas, setMesas] = useState<Mesa[]>([]);
   const [pestana, setPestana] = useState<'activas' | 'historial'>('activas');
   const [desde, setDesde] = useState(hoy);
   const [rango, setRango] = useState<RangoHistorial>('30d');
@@ -66,7 +67,7 @@ export default function Reservas() {
       .limit(300);
     if (fechaMinHist) qHist = qHist.gte('fecha', fechaMinHist);
 
-    const [actRes, histRes] = await Promise.all([
+    const [actRes, histRes, mesasRes] = await Promise.all([
       sb
         .from('reservas')
         .select('*')
@@ -76,23 +77,45 @@ export default function Reservas() {
         .order('hora')
         .limit(300),
       qHist,
+      sb.from('mesas').select('*').eq('activa', true).order('nombre'),
     ]);
 
     setActivas((actRes.data || []) as Reserva[]);
     // En historial mostramos las completadas, canceladas o de fechas pasadas
     const todasHist = (histRes.data || []) as Reserva[];
     setHistorial(todasHist.filter((r) => r.estado === 'completada' || r.estado === 'cancelada' || r.fecha < hoyActual));
+    setMesas(
+      ((mesasRes.data || []) as Mesa[]).sort((a, b) =>
+        (a.nombre || String(a.numero)).localeCompare(b.nombre || String(b.numero), 'es', { numeric: true }),
+      ),
+    );
   }, [desde, rango]);
 
   useTiempoReal(['reservas'], cargar, 60000);
+
+  const nombreMesa = (id?: string | null) => {
+    if (!id) return null;
+    const m = mesas.find((x) => x.id === id);
+    return m ? (m.nombre || String(m.numero)) : null;
+  };
+
+  async function asignarMesa(r: Reserva, mesaId: string) {
+    const { error } = await supabaseNavegador()
+      .from('reservas')
+      .update({ mesa_id: mesaId || null })
+      .eq('id', r.id);
+    if (error) { alert(error.message); return; }
+    cargar();
+  }
 
   async function cambiar(r: Reserva, estado: Reserva['estado']) {
     const { error } = await supabaseNavegador().from('reservas').update({ estado }).eq('id', r.id);
     if (error) { alert(error.message); return; }
     cargar();
     if (estado === 'confirmada' || estado === 'cancelada') {
+      const mNom = nombreMesa(r.mesa_id);
       const texto = estado === 'confirmada'
-        ? `Hola ${r.nombre}, te confirmamos tu reserva en Pranoa para ${r.personas} personas el ${fechaLarga(r.fecha)} a las ${r.hora.slice(0, 5)}. ¡Te esperamos!`
+        ? `Hola ${r.nombre}, te confirmamos tu reserva en Pranoa para ${r.personas} personas el ${fechaLarga(r.fecha)} a las ${r.hora.slice(0, 5)}${mNom ? ` (Mesa ${mNom})` : ''}. ¡Te esperamos!`
         : `Hola ${r.nombre}, lamentamos no poder confirmar tu reserva del ${fechaLarga(r.fecha)} a las ${r.hora.slice(0, 5)}. ¿Te podemos ofrecer otro horario?`;
       if (confirm('¿Avisar al cliente por WhatsApp?')) {
         window.open(`https://wa.me/${r.telefono.replace(/\D/g, '').replace(/^0/, '58')}?text=${encodeURIComponent(texto)}`, '_blank');
@@ -222,7 +245,8 @@ export default function Reservas() {
                             <span className={`chip ${COLOR[r.estado]}`}>{TEXTO_ESTADO[r.estado]}</span>
                           </div>
                           <p className="mt-0.5 text-xs text-taupe capitalize">
-                            {fechaLarga(r.fecha)} · {r.hora.slice(0, 5)} · {r.personas} {r.personas === 1 ? 'persona' : 'personas'} · Salón principal
+                            {fechaLarga(r.fecha)} · {r.hora.slice(0, 5)} · {r.personas} {r.personas === 1 ? 'persona' : 'personas'}
+                            {nombreMesa(r.mesa_id) ? ` · Mesa ${nombreMesa(r.mesa_id)}` : ' · Salón principal'}
                           </p>
                         </div>
                         <span className="shrink-0 text-xs font-semibold text-oliva">
@@ -250,7 +274,7 @@ export default function Reservas() {
                             <p className="capitalize"><b>Fecha reservada:</b> {fechaLarga(r.fecha)}</p>
                             <p><b>Hora:</b> {r.hora.slice(0, 5)}</p>
                             <p><b>Personas:</b> {r.personas}</p>
-                            <p><b>Ambiente:</b> Salón principal</p>
+                            <p><b>Mesa asignada:</b> {nombreMesa(r.mesa_id) ? `Mesa ${nombreMesa(r.mesa_id)}` : 'Sin asignar'}</p>
                             <p className="sm:col-span-2"><b>Solicitada el:</b> {fechaCorta(r.created_at)} · {hora(r.created_at)}</p>
                             {r.notas && <p className="sm:col-span-2"><b>Notas:</b> {r.notas}</p>}
                           </div>
@@ -312,7 +336,25 @@ export default function Reservas() {
                           </div>
                           <span className={`chip ${COLOR[r.estado]}`}>{TEXTO_ESTADO[r.estado]}</span>
                         </div>
-                        <div className="mt-2.5 flex flex-wrap gap-2">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          <select
+                            className="rounded-full border border-oliva/30 bg-crema/60 px-3 py-1.5 text-xs font-semibold text-ciruela"
+                            value={r.mesa_id || ''}
+                            onChange={(e) => asignarMesa(r, e.target.value)}
+                            aria-label="Mesa reservada"
+                          >
+                            <option value="">🪑 Asignar mesa…</option>
+                            {mesas.map((m) => {
+                              const etq = m.nombre || String(m.numero);
+                              const ocupadaEseDia = lista.some((otra) => otra.id !== r.id && otra.mesa_id === m.id);
+                              const cabe = m.capacidad >= r.personas;
+                              return (
+                                <option key={m.id} value={m.id}>
+                                  Mesa {etq} ({m.capacidad}p){!cabe ? ' · menor cap.' : ''}{ocupadaEseDia ? ' · reservada ese día' : ''}
+                                </option>
+                              );
+                            })}
+                          </select>
                           {r.estado === 'pendiente' && (
                             <button className="btn-chico bg-oliva text-white" onClick={() => cambiar(r, 'confirmada')}>Confirmar</button>
                           )}

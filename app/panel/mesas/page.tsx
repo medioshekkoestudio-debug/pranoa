@@ -6,14 +6,15 @@ import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { useTiempoReal } from '@/lib/tiempoReal';
 import { ESTILO_MESA, estadoMesa, type EstadoMesa } from '@/lib/mesas';
 import { cambiarEstado, hacer, rpc } from '@/lib/acciones';
-import { minutosDesde } from '@/lib/formato';
-import type { Cuenta, Llamada, Mesa, Pedido } from '@/lib/tipos';
+import { hoyVE, minutosDesde } from '@/lib/formato';
+import type { Cuenta, Llamada, Mesa, Pedido, Reserva } from '@/lib/tipos';
 
 export default function Mesas() {
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [cuentas, setCuentas] = useState<Cuenta[]>([]);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [llamadas, setLlamadas] = useState<Llamada[]>([]);
+  const [reservasHoy, setReservasHoy] = useState<Reserva[]>([]);
   const [cargado, setCargado] = useState(false);
   const [ahora, setAhora] = useState(Date.now());
 
@@ -24,10 +25,11 @@ export default function Mesas() {
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
-    const [m, c, l] = await Promise.all([
+    const [m, c, l, rh] = await Promise.all([
       sb.from('mesas').select('*').eq('activa', true).order('numero'),
       sb.from('cuentas').select('*').eq('abierta', true),
       sb.from('llamadas').select('*').eq('atendida', false).order('created_at'),
+      sb.from('reservas').select('*').eq('fecha', hoyVE()).in('estado', ['pendiente', 'confirmada']).not('mesa_id', 'is', null),
     ]);
     const ids = (c.data || []).map((x) => x.id);
     const p = ids.length
@@ -36,11 +38,12 @@ export default function Mesas() {
     setMesas(((m.data || []) as Mesa[]).sort((a, b) => (a.nombre || String(a.numero)).localeCompare(b.nombre || String(b.numero), 'es', { numeric: true })));
     setCuentas((c.data || []) as Cuenta[]);
     setLlamadas((l.data || []) as Llamada[]);
+    setReservasHoy((rh.data || []) as Reserva[]);
     setPedidos((p.data || []) as Pedido[]);
     setCargado(true);
   }, []);
 
-  useTiempoReal(['pedidos', 'pedido_items', 'llamadas', 'cuentas'], cargar, 30000);
+  useTiempoReal(['pedidos', 'pedido_items', 'llamadas', 'cuentas', 'reservas'], cargar, 30000);
 
   const numeroMesa = (id: string | null) => {
     const m = mesas.find((x) => x.id === id);
@@ -179,12 +182,18 @@ export default function Mesas() {
                 const total = pedidosMesa.reduce((s, p) => s + Number(p.subtotal_usd) + Number(p.iva_usd || 0), 0);
                 const pendienteCocina = pedidosMesa.find((p) => ['por_aprobar', 'nuevo', 'preparando', 'listo'].includes(p.estado));
                 const mins = pendienteCocina ? minutosDesde(pendienteCocina.created_at, ahora) : cuenta ? minutosDesde(cuenta.abierta_at, ahora) : 0;
+                const resMesa = reservasHoy.find((r) => r.mesa_id === m.id);
                 return (
                   <Link key={m.id} href={`/panel/mesas/${m.id}`}
                     className={`flex aspect-square flex-col items-center justify-center rounded-2xl p-2 text-center shadow-sm transition active:scale-95 ${ESTILO_MESA[e].fondo} ${ESTILO_MESA[e].texto}`}>
                     <span className="text-2xl font-bold sm:text-3xl">{m.nombre || m.numero}</span>
                     <span className="text-xs font-semibold">{ESTILO_MESA[e].nombre}</span>
                     <span className="text-[0.65rem] opacity-80">{m.capacidad} puestos</span>
+                    {resMesa && !cuenta && (
+                      <span className="mt-1 rounded-full bg-ciruela/80 px-2 py-0.5 text-[0.62rem] font-semibold text-white">
+                        📅 {resMesa.hora.slice(0, 5)} · {resMesa.nombre.split(' ')[0]}
+                      </span>
+                    )}
                     {cuenta && (
                       <span className="mt-1 rounded-full bg-black/15 px-2 py-0.5 text-[0.68rem] font-semibold">
                         ${total.toFixed(2)} · ⏱ {mins} min

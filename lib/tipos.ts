@@ -86,7 +86,7 @@ export interface Pago {
 export interface Llamada { id: string; mesa_id: string; tipo: 'mesonero' | 'cuenta'; nota?: string | null; atendida: boolean; created_at: string }
 export interface Reserva {
   id: string; nombre: string; telefono: string; fecha: string; hora: string; personas: number;
-  ambiente: 'salon' | 'terraza'; notas: string | null;
+  ambiente: 'salon' | 'terraza'; mesa_id?: string | null; notas: string | null;
   estado: 'pendiente' | 'confirmada' | 'cancelada' | 'completada'; created_at: string;
 }
 export interface ItemCarrito {
