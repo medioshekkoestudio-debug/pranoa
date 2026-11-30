@@ -21,6 +21,14 @@ export function Delivery({ categorias, productosIniciales, zonas, ajustes }: {
   const tasa = Number(ajustes.tasa_bs);
   const [abierta, setAbierta] = useState(false);
   const [paso, setPaso] = useState<1 | 2>(1);
+
+  // Si viene desde /carta con "?carrito=1", abrir el resumen del pedido automáticamente
+  useEffect(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('carrito') === '1') {
+      setPaso(1);
+      setAbierta(true);
+    }
+  }, []);
   const [f, setF] = useState({ nombre: '', telefono: '', zona: '', direccion: '', notas: '', referencia: '' });
 
   // Precargar datos si el cliente ya se registró desde el QR de una mesa

@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Categoria, Producto } from '@/lib/tipos';
 import { ALERGENOS, aBs, bs, usd } from '@/lib/formato';
 
@@ -11,14 +11,43 @@ interface Props {
   onAgregar?: (p: Producto) => void;
   onQuitar?: (p: Producto) => void;
   cantidadDe?: (id: string) => number;
+  /** Permite deshabilitar la compra en platos específicos (ej. solo_salon en /carta) */
+  puedeComprar?: (p: Producto) => boolean;
   ocultarSoloSalon?: boolean;
-  compacta?: boolean; // vista del personal: sin fotos grandes
+  compacta?: boolean; // vista del personal: sin fotos grandes ni modal de detalle
 }
 
-export function CartaInteractiva({ categorias, productos, tasa, onAgregar, onQuitar, cantidadDe, ocultarSoloSalon, compacta }: Props) {
+export function CartaInteractiva({
+  categorias,
+  productos,
+  tasa,
+  onAgregar,
+  onQuitar,
+  cantidadDe,
+  puedeComprar,
+  ocultarSoloSalon,
+  compacta,
+}: Props) {
   const [sinAlergenos, setSinAlergenos] = useState<string[]>([]);
   const [verFiltros, setVerFiltros] = useState(false);
   const [busqueda, setBusqueda] = useState('');
+  const [detalleId, setDetalleId] = useState<string | null>(null);
+
+  const detalle = useMemo(
+    () => (detalleId ? productos.find((p) => p.id === detalleId) || null : null),
+    [detalleId, productos],
+  );
+
+  useEffect(() => {
+    if (!detalle) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setDetalleId(null);
+    window.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+  }, [detalle]);
 
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -33,6 +62,8 @@ export function CartaInteractiva({ categorias, productos, tasa, onAgregar, onQui
   const grupos = categorias
     .map((c) => ({ ...c, productos: visibles.filter((p) => p.categoria_id === c.id) }))
     .filter((g) => g.productos.length);
+
+  const habilitadoComprar = (p: Producto) => (puedeComprar ? puedeComprar(p) : true);
 
   return (
     <div>
@@ -85,8 +116,15 @@ export function CartaInteractiva({ categorias, productos, tasa, onAgregar, onQui
           <div className={compacta ? 'grid gap-2 sm:grid-cols-2' : 'grid gap-3 sm:grid-cols-2'}>
             {g.productos.map((p) => {
               const n = cantidadDe?.(p.id) || 0;
+              const comprable = !!onAgregar && habilitadoComprar(p);
               return (
-                <article key={p.id} className={`tarjeta flex gap-3 ${!p.disponible ? 'opacity-50' : ''} ${compacta ? 'p-3' : ''}`}>
+                <article
+                  key={p.id}
+                  onClick={!compacta ? () => setDetalleId(p.id) : undefined}
+                  className={`tarjeta flex gap-3 ${!p.disponible ? 'opacity-50' : ''} ${
+                    compacta ? 'p-3' : 'cursor-pointer transition hover:shadow-md active:scale-[0.99]'
+                  }`}
+                >
                   {!compacta && (
                     <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-crema-oscuro">
                       {p.foto_url ? (
@@ -110,9 +148,9 @@ export function CartaInteractiva({ categorias, productos, tasa, onAgregar, onQui
                       </div>
                       {!p.disponible ? (
                         <span className="chip bg-ciruela/10">Agotado</span>
-                      ) : (
-                        onAgregar && (
-                          n > 0 && onQuitar ? (
+                      ) : comprable ? (
+                        <div onClick={(e) => e.stopPropagation()}>
+                          {n > 0 && onQuitar ? (
                             <div className="flex items-center gap-1.5 rounded-full bg-oliva/10 p-1 ring-1 ring-oliva/30">
                               <button
                                 type="button"
@@ -141,9 +179,11 @@ export function CartaInteractiva({ categorias, productos, tasa, onAgregar, onQui
                             >
                               {n > 0 ? `${n} · +` : 'Agregar'}
                             </button>
-                          )
-                        )
-                      )}
+                          )}
+                        </div>
+                      ) : p.solo_salon && onAgregar ? (
+                        <span className="chip bg-crema text-taupe">Solo en salón</span>
+                      ) : null}
                     </div>
                   </div>
                 </article>
@@ -152,6 +192,131 @@ export function CartaInteractiva({ categorias, productos, tasa, onAgregar, onQui
           </div>
         </section>
       ))}
+
+      {/* Modal de detalle del plato: foto primero arriba y debajo la información + compra */}
+      {detalle && (() => {
+        const cant = cantidadDe?.(detalle.id) || 0;
+        const comprable = !!onAgregar && habilitadoComprar(detalle);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[1px] sm:items-center sm:p-4"
+            onClick={() => setDetalleId(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={detalle.nombre}
+              className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white text-ciruela shadow-2xl sm:max-w-lg sm:rounded-3xl"
+              style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* 1. Foto del plato de primero */}
+              <div className="relative h-64 w-full overflow-hidden bg-crema-oscuro sm:h-72">
+                {detalle.foto_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={detalle.foto_url} alt={detalle.nombre} className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 text-oliva/40">
+                    <span className="text-6xl">🌿</span>
+                    <span className="text-xs font-medium text-taupe">Pranoa · un refugio seguro</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDetalleId(null)}
+                  className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-2xl font-semibold text-ciruela shadow-md backdrop-blur-sm transition hover:bg-white"
+                  aria-label="Cerrar"
+                >
+                  ×
+                </button>
+              </div>
+
+              {/* 2. Información del plato debajo de la foto */}
+              <div className="space-y-3 p-5">
+                <div>
+                  <h2 className="text-2xl font-bold leading-tight text-ciruela">{detalle.nombre}</h2>
+                  <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+                    <span className="text-xl font-bold text-oliva">{usd(detalle.precio_usd)}</span>
+                    {tasa > 0 && <span className="text-sm text-taupe">{bs(aBs(detalle.precio_usd, tasa))}</span>}
+                    {detalle.tiempo_prep_min ? (
+                      <span className="chip bg-crema text-taupe">⏱ ~{detalle.tiempo_prep_min} min</span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {detalle.descripcion && (
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-ciruela/90">{detalle.descripcion}</p>
+                )}
+
+                {detalle.alergenos.length > 0 && (
+                  <div className="pt-1">
+                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-taupe">Alérgenos</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {detalle.alergenos.map((a) => (
+                        <span key={a} className="chip bg-crema text-ciruela">
+                          {a}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. Controles para agregar / comprar */}
+                <div className="border-t border-ciruela/10 pt-4">
+                  {!detalle.disponible ? (
+                    <p className="rounded-xl bg-ciruela/10 py-3 text-center text-sm font-semibold text-ciruela">
+                      Plato agotado por el momento
+                    </p>
+                  ) : comprable ? (
+                    cant > 0 && onQuitar ? (
+                      <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2 rounded-full bg-oliva/10 p-1.5 ring-1 ring-oliva/30">
+                          <button
+                            type="button"
+                            onClick={() => onQuitar(detalle)}
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl font-bold text-ciruela shadow-sm transition active:scale-95"
+                            aria-label={`Quitar ${detalle.nombre}`}
+                          >
+                            −
+                          </button>
+                          <span className="min-w-[2rem] text-center text-lg font-bold text-ciruela">{cant}</span>
+                          <button
+                            type="button"
+                            onClick={() => onAgregar(detalle)}
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-oliva text-xl font-bold text-white shadow-sm transition active:scale-95"
+                            aria-label={`Agregar ${detalle.nombre}`}
+                          >
+                            +
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDetalleId(null)}
+                          className="btn-naranja flex-1 py-3"
+                        >
+                          Listo · {usd(detalle.precio_usd * cant)}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onAgregar(detalle)}
+                        className="btn-naranja w-full py-3.5 text-base"
+                      >
+                        Agregar al pedido · {usd(detalle.precio_usd)}
+                      </button>
+                    )
+                  ) : detalle.solo_salon && onAgregar ? (
+                    <p className="rounded-xl bg-crema py-3 text-center text-sm font-medium text-taupe">
+                      Este plato está disponible solo para disfrutar en el restaurante.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
