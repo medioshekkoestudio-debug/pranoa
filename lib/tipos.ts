@@ -59,7 +59,8 @@ export interface Pago {
   id: string; cuenta_id: string | null; pedido_id: string | null; metodo: MetodoPago; metodo_nombre?: string | null;
   monto_usd: number; monto_bs: number | null; tasa: number | null; referencia: string | null;
   comprobante_url?: string | null; comensal: number | null;
-  verificado: boolean; origen: 'personal' | 'web'; created_at: string;
+  verificado: boolean; estado_pago?: 'pendiente' | 'aprobado' | 'no_aprobado';
+  origen: 'personal' | 'web'; created_at: string;
 }
 export interface Llamada { id: string; mesa_id: string; tipo: 'mesonero' | 'cuenta'; nota?: string | null; atendida: boolean; created_at: string }
 export interface Reserva {

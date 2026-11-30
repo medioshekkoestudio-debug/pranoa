@@ -27,6 +27,7 @@ export default function Caja() {
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [pagosCuentas, setPagosCuentas] = useState<Pago[]>([]);
   const [porVerificar, setPorVerificar] = useState<PagoConDetalle[]>([]);
+  const [noAprobados, setNoAprobados] = useState<PagoConDetalle[]>([]);
   const [hoy, setHoy] = useState<PagoConDetalle[]>([]);
   const [llamadas, setLlamadas] = useState<Llamada[]>([]);
   const [resumenVivo, setResumenVivo] = useState({ delivery: 0, reservas: 0 });
@@ -49,7 +50,9 @@ export default function Caja() {
     setAj(a.data as Ajustes);
     const cs = (c.data || []) as (Cuenta & { mesas: { numero: number; nombre?: string } })[];
     setCuentas(cs);
-    setPorVerificar((v.data || []) as unknown as PagoConDetalle[]);
+    const sinVerif = (v.data || []) as unknown as PagoConDetalle[];
+    setPorVerificar(sinVerif.filter((p) => p.estado_pago !== 'no_aprobado'));
+    setNoAprobados(sinVerif.filter((p) => p.estado_pago === 'no_aprobado'));
     setHoy((h.data || []) as unknown as PagoConDetalle[]);
     setLlamadas((l.data || []) as Llamada[]);
     setResumenVivo({ delivery: delivRes.count || 0, reservas: resvRes.count || 0 });
@@ -76,16 +79,21 @@ export default function Caja() {
   }, {});
   const solicitudesFactura = cuentas.filter((c) => c.factura_estado === 'solicitada');
 
-  const renderTarjetaPago = (p: PagoConDetalle, conAcciones: boolean) => {
+  const renderTarjetaPago = (p: PagoConDetalle, modo: 'pendiente' | 'verificado' | 'no_aprobado') => {
     const forma = p.metodo_nombre || p.pedidos?.forma_pago || METODO_TEXTO[p.metodo];
     return (
       <div key={p.id} className="border-t border-ciruela/10 py-3 first:border-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">
-              {forma}
-              {p.referencia && <> · ref <span className="font-mono">{p.referencia}</span></>}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="font-semibold">
+                {forma}
+                {p.referencia && <> · ref <span className="font-mono">{p.referencia}</span></>}
+              </p>
+              {modo === 'no_aprobado' && <span className="chip bg-red-600 text-white">No aprobado</span>}
+              {modo === 'verificado' && <span className="chip bg-emerald-100 text-emerald-800">Aprobado</span>}
+              {modo === 'pendiente' && <span className="chip bg-amber-100 text-amber-900">Por verificar</span>}
+            </div>
             <p className="text-sm font-bold text-oliva">
               {usd(p.monto_usd)}{p.monto_bs ? ` · ${bs(p.monto_bs)}` : ''}
               <span className="ml-2 text-xs font-normal text-taupe">{hora(p.created_at)}</span>
@@ -124,10 +132,15 @@ export default function Caja() {
           <p className="mt-1 text-xs text-taupe">Pago de mesa en salón</p>
         )}
 
-        {conAcciones && (
+        {modo === 'pendiente' && (
           <div className="mt-2.5 flex gap-2">
-            <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: true }))}>Llegó el pago</button>
-            <button className="btn-peligro py-1" onClick={() => confirm('¿Descartar este pago? (no llegó o la referencia es falsa)') && hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: false }))}>No llegó</button>
+            <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: true })).then(cargar)}>Aprobar pago</button>
+            <button className="btn-peligro py-1" onClick={() => confirm('¿Marcar este pago como NO aprobado?') && hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: false })).then(cargar)}>No aprobar pago</button>
+          </div>
+        )}
+        {modo === 'no_aprobado' && (
+          <div className="mt-2.5 flex gap-2">
+            <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: true })).then(cargar)}>Aprobar ahora</button>
           </div>
         )}
       </div>
@@ -223,8 +236,15 @@ export default function Caja() {
           <section className="tarjeta">
             <h2 className="mb-2 font-bold">Pagos por verificar ({porVerificar.length})</h2>
             {porVerificar.length === 0 && <p className="text-sm text-taupe">Nada pendiente.</p>}
-            {porVerificar.map((p) => renderTarjetaPago(p, true))}
+            {porVerificar.map((p) => renderTarjetaPago(p, 'pendiente'))}
           </section>
+
+          {noAprobados.length > 0 && (
+            <section className="tarjeta ring-2 ring-red-300">
+              <h2 className="mb-2 font-bold text-red-700">Pagos no aprobados ({noAprobados.length})</h2>
+              {noAprobados.map((p) => renderTarjetaPago(p, 'no_aprobado'))}
+            </section>
+          )}
         </div>
 
         <div className="space-y-4">
@@ -263,7 +283,7 @@ export default function Caja() {
           <section className="tarjeta">
             <h2 className="mb-2 font-bold">Pagos verificados hoy ({hoy.length})</h2>
             {hoy.length === 0 && <p className="text-sm text-taupe">Aún no hay pagos verificados hoy.</p>}
-            {hoy.map((p) => renderTarjetaPago(p, false))}
+            {hoy.map((p) => renderTarjetaPago(p, 'verificado'))}
           </section>
         </div>
         </div>

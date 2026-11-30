@@ -78,16 +78,33 @@ export default function ControlDelivery() {
               <div className="grid gap-3 md:grid-cols-2">
                 {lista.map((p) => {
                   const total = Number(p.subtotal_usd) + Number(p.costo_envio_usd);
+                  const pgs = pagosDe(p.id);
                   const pg = pagado(p.id);
-                  const reportado = pagosDe(p.id).find((x) => !x.verificado);
+                  const reportado = pgs.find((x) => !x.verificado && x.estado_pago !== 'no_aprobado');
+                  const rechazado = pgs.find((x) => x.estado_pago === 'no_aprobado');
+                  const pagoNoAprobado = pg + 0.009 < total && !reportado && !!rechazado;
+                  const etiquetaEstado = pagoNoAprobado ? 'No aprobado' : ESTADO_TEXTO[p.estado];
+                  const claseEstado = pagoNoAprobado
+                    ? 'bg-red-600 text-white'
+                    : p.estado === 'por_aprobar'
+                      ? 'bg-amber-400 text-ciruela'
+                      : p.estado === 'listo'
+                        ? 'bg-emerald-600 text-white'
+                        : p.estado === 'en_ruta'
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-naranja/15 text-naranja-oscuro';
                   return (
-                    <article key={p.id} className="tarjeta">
+                    <article key={p.id} className={`tarjeta ${pagoNoAprobado ? 'ring-2 ring-red-400' : ''}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="font-bold">#{p.numero} · {p.cliente_nombre}</p>
                           <p className="text-sm text-taupe">{zonas[p.zona_id || '']} · {hora(p.created_at)} ({minutosDesde(p.created_at)} min)</p>
                         </div>
-                        <span className="chip bg-naranja/15 text-naranja-oscuro">{ESTADO_TEXTO[p.estado]}</span>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className={`chip ${claseEstado}`}>{etiquetaEstado}</span>
+                          {pg + 0.009 >= total && <span className="chip bg-emerald-100 text-emerald-800">Pago aprobado</span>}
+                          {reportado && <span className="chip bg-amber-100 text-amber-900">Pago por verificar</span>}
+                        </div>
                       </div>
                       <p className="mt-2 text-sm">{p.direccion}</p>
                       <p className="text-sm">
@@ -140,8 +157,35 @@ export default function ControlDelivery() {
                             )}
                           </div>
                           <div className="mt-2 flex gap-2">
-                            <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: reportado.id, p_ok: true }))}>Llegó</button>
-                            <button className="btn-peligro py-1" onClick={() => confirm('¿Descartar el pago reportado?') && hacer(rpc('verificar_pago', { p_pago: reportado.id, p_ok: false }))}>No llegó</button>
+                            <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: reportado.id, p_ok: true })).then(cargar)}>Aprobar pago</button>
+                            <button className="btn-peligro py-1" onClick={() => confirm('¿Marcar este pago como NO aprobado?') && hacer(rpc('verificar_pago', { p_pago: reportado.id, p_ok: false })).then(cargar)}>No aprobar pago</button>
+                          </div>
+                        </div>
+                      )}
+                      {rechazado && (
+                        <div className="mt-2 rounded-xl border border-red-300 bg-red-50 p-2.5 text-sm text-red-900">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-bold text-red-700">❌ Pago no aprobado</p>
+                              <p className="text-xs">
+                                {rechazado.metodo_nombre || METODO_TEXTO[rechazado.metodo]}
+                                {rechazado.referencia && <> · ref <b className="font-mono">{rechazado.referencia}</b></>} · {usd(rechazado.monto_usd)}
+                              </p>
+                            </div>
+                            {rechazado.comprobante_url && (
+                              <button
+                                type="button"
+                                onClick={() => setReciboAmpliado(rechazado.comprobante_url!)}
+                                className="h-14 w-14 shrink-0 overflow-hidden rounded-lg ring-2 ring-red-400"
+                                title="Ver foto del recibo"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={rechazado.comprobante_url} alt="Recibo no aprobado" className="h-full w-full object-cover" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="mt-2 flex gap-2">
+                            <button className="btn-chico bg-oliva text-xs text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: rechazado.id, p_ok: true })).then(cargar)}>Aprobar ahora</button>
                           </div>
                         </div>
                       )}
