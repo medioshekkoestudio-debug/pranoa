@@ -58,8 +58,24 @@ export function Delivery({
   const [metodoId, setMetodoId] = useState<string>(metodosPago[0]?.id || '');
   const [comprobanteUrl, setComprobanteUrl] = useState('');
   const [subiendoRecibo, setSubiendoRecibo] = useState(false);
+  const [copiado, setCopiado] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
+
+  async function copiarDato(clave: string, valor: string) {
+    try {
+      await navigator.clipboard.writeText(valor);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = valor;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiado(clave);
+    setTimeout(() => setCopiado((prev) => (prev === clave ? null : prev)), 1800);
+  }
 
   const metodoSel = metodosPago.find((m) => m.id === metodoId) || metodosPago[0];
   const zona = zonas.find((z) => z.id === f.zona);
@@ -209,18 +225,82 @@ export function Delivery({
             {metodoSel && (
               <div className="space-y-3 rounded-xl bg-crema p-3.5 text-sm">
                 <div>
-                  <p className="font-bold text-ciruela">
-                    {metodoSel.nombre}
-                    {metodoSel.requiere_comprobante && (
-                      <span className="ml-1.5 font-semibold text-oliva">
-                        · {metodoSel.moneda === 'bs' && tasa > 0 ? bs(aBs(total, tasa)) : usd(total)}
-                      </span>
-                    )}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-ciruela">{metodoSel.nombre}</p>
+                    {metodoSel.requiere_comprobante && (() => {
+                      const montoNum = metodoSel.moneda === 'bs' && tasa > 0 ? aBs(total, tasa).toFixed(2) : total.toFixed(2);
+                      const montoTxt = metodoSel.moneda === 'bs' && tasa > 0 ? bs(aBs(total, tasa)) : usd(total);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => copiarDato('monto', montoNum)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-oliva ring-1 ring-oliva/25 transition hover:bg-oliva hover:text-white"
+                          title="Copiar monto exacto"
+                        >
+                          <span>{montoTxt}</span>
+                          {copiado === 'monto' ? (
+                            <span className="text-emerald-600">✓</span>
+                          ) : (
+                            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <rect x="9" y="9" width="13" height="13" rx="2" />
+                              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                            </svg>
+                          )}
+                        </button>
+                      );
+                    })()}
+                  </div>
                   {metodoSel.datos && (
-                    <p className="mt-1.5 whitespace-pre-line rounded-lg bg-white/80 p-2.5 text-xs leading-relaxed text-ciruela ring-1 ring-ciruela/10">
-                      {metodoSel.datos}
-                    </p>
+                    <div className="mt-2 divide-y divide-ciruela/10 rounded-xl bg-white/90 px-3 py-1 text-xs text-ciruela ring-1 ring-ciruela/10">
+                      {metodoSel.datos
+                        .split(/\r?\n/)
+                        .map((l) => l.trim())
+                        .filter(Boolean)
+                        .map((linea, idx) => {
+                          const sep = linea.indexOf(':');
+                          const tieneClave = sep > 0 && sep < linea.length - 1;
+                          const etiqueta = tieneClave ? linea.slice(0, sep).trim() : null;
+                          const valor = tieneClave ? linea.slice(sep + 1).trim() : linea;
+                          const clave = `${metodoSel.id}-${idx}`;
+                          const esCopiado = copiado === clave;
+                          return (
+                            <div key={clave} className="flex items-center justify-between gap-2 py-2">
+                              <div className="min-w-0">
+                                {etiqueta ? (
+                                  <>
+                                    <span className="block text-[0.68rem] text-taupe">{etiqueta}</span>
+                                    <span className="break-all font-semibold text-ciruela">{valor}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-ciruela">{valor}</span>
+                                )}
+                              </div>
+                              {(tieneClave || metodoSel.requiere_comprobante) && (
+                                <button
+                                  type="button"
+                                  onClick={() => copiarDato(clave, valor)}
+                                  className={`flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[0.7rem] font-semibold transition ${
+                                    esCopiado
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-crema text-ciruela hover:bg-oliva hover:text-white'
+                                  }`}
+                                  aria-label={`Copiar ${etiqueta || valor}`}
+                                  title={`Copiar ${valor}`}
+                                >
+                                  {esCopiado ? (
+                                    <>✓ <span>Copiado</span></>
+                                  ) : (
+                                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                      <rect x="9" y="9" width="13" height="13" rx="2" />
+                                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                    </svg>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                    </div>
                   )}
                 </div>
 
