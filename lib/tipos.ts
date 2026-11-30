@@ -29,6 +29,16 @@ export interface Cuenta {
   cliente_telefono?: string | null;
   cliente_correo?: string | null;
 }
+export interface MetodoPagoConfig {
+  id: string;
+  nombre: string;
+  codigo: MetodoPago;
+  moneda: 'usd' | 'bs';
+  datos: string | null;
+  requiere_comprobante: boolean;
+  activo: boolean;
+  orden: number;
+}
 export interface Zona { id: string; nombre: string; tarifa_usd: number; activa: boolean; orden: number }
 export interface PedidoItem {
   id: string; pedido_id: string; producto_id: string | null; nombre: string; precio_usd: number;
@@ -42,11 +52,13 @@ export interface Pedido {
   mesonero_id: string | null; motorizado_id: string | null; token_publico: string; created_at: string;
   aprobado_at: string | null; iniciado_at: string | null; listo_at: string | null; cerrado_at: string | null;
   editado_at?: string | null;
+  forma_pago?: string | null;
   pedido_items?: PedidoItem[];
 }
 export interface Pago {
-  id: string; cuenta_id: string | null; pedido_id: string | null; metodo: MetodoPago; monto_usd: number;
-  monto_bs: number | null; tasa: number | null; referencia: string | null; comensal: number | null;
+  id: string; cuenta_id: string | null; pedido_id: string | null; metodo: MetodoPago; metodo_nombre?: string | null;
+  monto_usd: number; monto_bs: number | null; tasa: number | null; referencia: string | null;
+  comprobante_url?: string | null; comensal: number | null;
   verificado: boolean; origen: 'personal' | 'web'; created_at: string;
 }
 export interface Llamada { id: string; mesa_id: string; tipo: 'mesonero' | 'cuenta'; nota?: string | null; atendida: boolean; created_at: string }

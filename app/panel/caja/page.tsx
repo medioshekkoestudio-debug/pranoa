@@ -9,30 +9,44 @@ import { hacer, rpc } from '@/lib/acciones';
 import { METODO_TEXTO, bs, hora, minutosDesde, usd } from '@/lib/formato';
 import type { Ajustes, Cuenta, Llamada, MetodoPago, Pago, Pedido } from '@/lib/tipos';
 
+interface PagoConDetalle extends Pago {
+  pedidos: {
+    numero: number;
+    cliente_nombre: string | null;
+    cliente_telefono: string | null;
+    direccion: string | null;
+    notas: string | null;
+    forma_pago: string | null;
+    zonas_delivery: { nombre: string } | null;
+  } | null;
+}
+
 export default function Caja() {
   const [aj, setAj] = useState<Ajustes | null>(null);
   const [cuentas, setCuentas] = useState<(Cuenta & { mesas: { numero: number; nombre?: string } })[]>([]);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [pagosCuentas, setPagosCuentas] = useState<Pago[]>([]);
-  const [porVerificar, setPorVerificar] = useState<(Pago & { pedidos: { numero: number; cliente_nombre: string } | null })[]>([]);
-  const [hoy, setHoy] = useState<Pago[]>([]);
+  const [porVerificar, setPorVerificar] = useState<PagoConDetalle[]>([]);
+  const [hoy, setHoy] = useState<PagoConDetalle[]>([]);
   const [llamadas, setLlamadas] = useState<Llamada[]>([]);
+  const [reciboAmpliado, setReciboAmpliado] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
     const inicio = new Date(); inicio.setHours(0, 0, 0, 0);
+    const selPago = '*, pedidos(numero, cliente_nombre, cliente_telefono, direccion, notas, forma_pago, zonas_delivery(nombre))';
     const [a, c, v, h, l] = await Promise.all([
       sb.from('ajustes').select('*').eq('id', 1).single(),
       sb.from('cuentas').select('*, mesas(numero, nombre)').eq('abierta', true).order('abierta_at'),
-      sb.from('pagos').select('*, pedidos(numero, cliente_nombre)').eq('verificado', false).order('created_at'),
-      sb.from('pagos').select('*').eq('verificado', true).gte('created_at', inicio.toISOString()).order('created_at', { ascending: false }),
+      sb.from('pagos').select(selPago).eq('verificado', false).order('created_at'),
+      sb.from('pagos').select(selPago).eq('verificado', true).gte('created_at', inicio.toISOString()).order('created_at', { ascending: false }),
       sb.from('llamadas').select('*').eq('atendida', false).eq('tipo', 'cuenta'),
     ]);
     setAj(a.data as Ajustes);
     const cs = (c.data || []) as (Cuenta & { mesas: { numero: number; nombre?: string } })[];
     setCuentas(cs);
-    setPorVerificar((v.data || []) as never);
-    setHoy((h.data || []) as Pago[]);
+    setPorVerificar((v.data || []) as unknown as PagoConDetalle[]);
+    setHoy((h.data || []) as unknown as PagoConDetalle[]);
     setLlamadas((l.data || []) as Llamada[]);
     const ids = cs.map((x) => x.id);
     if (ids.length) {
@@ -56,6 +70,64 @@ export default function Caja() {
     return acc;
   }, {});
   const solicitudesFactura = cuentas.filter((c) => c.factura_estado === 'solicitada');
+
+  const renderTarjetaPago = (p: PagoConDetalle, conAcciones: boolean) => {
+    const forma = p.metodo_nombre || p.pedidos?.forma_pago || METODO_TEXTO[p.metodo];
+    return (
+      <div key={p.id} className="border-t border-ciruela/10 py-3 first:border-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">
+              {forma}
+              {p.referencia && <> · ref <span className="font-mono">{p.referencia}</span></>}
+            </p>
+            <p className="text-sm font-bold text-oliva">
+              {usd(p.monto_usd)}{p.monto_bs ? ` · ${bs(p.monto_bs)}` : ''}
+              <span className="ml-2 text-xs font-normal text-taupe">{hora(p.created_at)}</span>
+            </p>
+          </div>
+          {p.comprobante_url && (
+            <button
+              type="button"
+              onClick={() => setReciboAmpliado(p.comprobante_url!)}
+              className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-xl ring-2 ring-oliva/30 transition hover:scale-105"
+              title="Ver foto del recibo en grande"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.comprobante_url} alt="Recibo de pago" className="h-full w-full object-cover" />
+              <span className="absolute inset-x-0 bottom-0 bg-black/55 text-[0.6rem] font-semibold text-white">Ver recibo</span>
+            </button>
+          )}
+        </div>
+
+        {p.pedidos ? (
+          <div className="mt-2 space-y-0.5 rounded-xl bg-crema/70 p-2.5 text-xs text-ciruela">
+            <p className="font-bold text-ciruela">Delivery #{p.pedidos.numero}</p>
+            {p.pedidos.cliente_nombre && <p><b>Nombre:</b> {p.pedidos.cliente_nombre}</p>}
+            {p.pedidos.cliente_telefono && (
+              <p>
+                <b>Teléfono:</b>{' '}
+                <a className="font-semibold text-oliva underline" href={`tel:${p.pedidos.cliente_telefono}`}>{p.pedidos.cliente_telefono}</a>
+              </p>
+            )}
+            {p.pedidos.zonas_delivery?.nombre && <p><b>Zona de entrega:</b> {p.pedidos.zonas_delivery.nombre}</p>}
+            {p.pedidos.direccion && <p><b>Dirección exacta:</b> {p.pedidos.direccion}</p>}
+            {p.pedidos.notas && <p><b>Indicaciones:</b> {p.pedidos.notas}</p>}
+            <p><b>Forma de pagar:</b> {forma}</p>
+          </div>
+        ) : (
+          <p className="mt-1 text-xs text-taupe">Pago de mesa en salón</p>
+        )}
+
+        {conAcciones && (
+          <div className="mt-2.5 flex gap-2">
+            <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: true }))}>Llegó el pago</button>
+            <button className="btn-peligro py-1" onClick={() => confirm('¿Descartar este pago? (no llegó o la referencia es falsa)') && hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: false }))}>No llegó</button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -86,7 +158,7 @@ export default function Caja() {
                     </div>
                   </div>
                   {(c.cliente_nombre || c.cliente_cedula || c.cliente_telefono || c.cliente_correo) && (
-                    <div className="mt-1.5 rounded-xl bg-crema/70 p-2 text-xs text-ciruela space-y-0.5">
+                    <div className="mt-1.5 space-y-0.5 rounded-xl bg-crema/70 p-2 text-xs text-ciruela">
                       {c.cliente_nombre && <p><b>Cliente:</b> {c.cliente_nombre}</p>}
                       {c.cliente_cedula && <p><b>Cédula / RIF:</b> {c.cliente_cedula}</p>}
                       {c.cliente_telefono && <p><b>Teléfono:</b> {c.cliente_telefono}</p>}
@@ -113,18 +185,7 @@ export default function Caja() {
           <section className="tarjeta">
             <h2 className="mb-2 font-bold">Pagos por verificar ({porVerificar.length})</h2>
             {porVerificar.length === 0 && <p className="text-sm text-taupe">Nada pendiente.</p>}
-            {porVerificar.map((p) => (
-              <div key={p.id} className="border-t border-ciruela/10 py-2 first:border-0">
-                <p className="font-semibold">{METODO_TEXTO[p.metodo]} · ref <span className="font-mono">{p.referencia}</span></p>
-                <p className="text-sm text-taupe">
-                  {p.pedidos ? `Delivery #${p.pedidos.numero} · ${p.pedidos.cliente_nombre}` : 'Mesa'} · {usd(p.monto_usd)}{p.monto_bs ? ` · ${bs(p.monto_bs)}` : ''} · {hora(p.created_at)}
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: true }))}>Llegó el pago</button>
-                  <button className="btn-peligro py-1" onClick={() => confirm('¿Descartar este pago? (no llegó o la referencia es falsa)') && hacer(rpc('verificar_pago', { p_pago: p.id, p_ok: false }))}>No llegó</button>
-                </div>
-              </div>
-            ))}
+            {porVerificar.map((p) => renderTarjetaPago(p, true))}
           </section>
         </div>
 
@@ -159,8 +220,36 @@ export default function Caja() {
             </div>
             <p className="mt-3 text-right font-bold">Total: {usd(hoy.reduce((s, p) => s + Number(p.monto_usd), 0))}</p>
           </section>
+
+          {/* Detalle de pagos verificados hoy (con foto del recibo y datos del cliente) */}
+          <section className="tarjeta">
+            <h2 className="mb-2 font-bold">Pagos verificados hoy ({hoy.length})</h2>
+            {hoy.length === 0 && <p className="text-sm text-taupe">Aún no hay pagos verificados hoy.</p>}
+            {hoy.map((p) => renderTarjetaPago(p, false))}
+          </section>
         </div>
       </main>
+
+      {/* Visor ampliado del recibo de pago */}
+      {reciboAmpliado && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setReciboAmpliado(null)}
+        >
+          <div className="relative max-h-[90vh] max-w-2xl" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setReciboAmpliado(null)}
+              className="absolute -right-2 -top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white text-xl font-bold text-ciruela shadow-lg"
+              aria-label="Cerrar recibo"
+            >
+              ×
+            </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={reciboAmpliado} alt="Recibo de pago ampliado" className="max-h-[85vh] w-auto rounded-2xl bg-white object-contain shadow-2xl" />
+          </div>
+        </div>
+      )}
     </>
   );
 }

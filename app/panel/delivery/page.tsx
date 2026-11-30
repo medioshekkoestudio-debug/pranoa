@@ -23,6 +23,7 @@ export default function ControlDelivery() {
   const [zonas, setZonas] = useState<Record<string, string>>({});
   const [tasa, setTasa] = useState(0);
   const [cobrar, setCobrar] = useState<Pedido | null>(null);
+  const [reciboAmpliado, setReciboAmpliado] = useState<string | null>(null);
   const [verHoy, setVerHoy] = useState(false);
   const [cerrados, setCerrados] = useState<Pedido[]>([]);
 
@@ -97,17 +98,48 @@ export default function ControlDelivery() {
                       <ul className="mt-2 text-sm text-taupe">
                         {p.pedido_items?.map((i) => <li key={i.id}>{i.cantidad} × {i.nombre}{i.notas ? ` (${i.notas})` : ''}</li>)}
                       </ul>
-                      {p.notas && <p className="mt-1 text-sm">Nota: {p.notas}</p>}
+                      {p.notas && <p className="mt-1 text-sm">Indicaciones: {p.notas}</p>}
+                      {p.forma_pago && <p className="mt-1 text-xs font-semibold text-oliva">Forma de pago: {p.forma_pago}</p>}
                       <div className="mt-2 flex justify-between rounded-xl bg-crema/70 px-3 py-2 text-sm">
                         <span>Total {usd(total)}</span>
                         <span className={pg + 0.009 >= total ? 'font-semibold text-emerald-700' : 'text-red-600'}>
                           {pg + 0.009 >= total ? 'Pagado' : `Pagado ${usd(pg)}`}
                         </span>
                       </div>
+                      {pagosDe(p.id).filter((x) => x.verificado && x.comprobante_url).map((pv) => (
+                        <button
+                          key={pv.id}
+                          type="button"
+                          onClick={() => setReciboAmpliado(pv.comprobante_url!)}
+                          className="mt-2 flex items-center gap-2 rounded-xl bg-emerald-50 p-2 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={pv.comprobante_url!} alt="Recibo" className="h-10 w-10 rounded-lg object-cover" />
+                          <span>Ver recibo verificado ({pv.metodo_nombre || METODO_TEXTO[pv.metodo]})</span>
+                        </button>
+                      ))}
                       {reportado && (
-                        <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm">
-                          Reportó {METODO_TEXTO[reportado.metodo]} · ref <b className="font-mono">{reportado.referencia}</b> · {usd(reportado.monto_usd)}
-                          <div className="mt-1.5 flex gap-2">
+                        <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-sm">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p>
+                                Reportó <b>{reportado.metodo_nombre || METODO_TEXTO[reportado.metodo]}</b>
+                                {reportado.referencia && <> · ref <b className="font-mono">{reportado.referencia}</b></>} · {usd(reportado.monto_usd)}
+                              </p>
+                            </div>
+                            {reportado.comprobante_url && (
+                              <button
+                                type="button"
+                                onClick={() => setReciboAmpliado(reportado.comprobante_url!)}
+                                className="h-14 w-14 shrink-0 overflow-hidden rounded-lg ring-2 ring-amber-400"
+                                title="Ver foto del recibo"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={reportado.comprobante_url} alt="Recibo" className="h-full w-full object-cover" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="mt-2 flex gap-2">
                             <button className="btn-chico bg-oliva text-white" onClick={() => hacer(rpc('verificar_pago', { p_pago: reportado.id, p_ok: true }))}>Llegó</button>
                             <button className="btn-peligro py-1" onClick={() => confirm('¿Descartar el pago reportado?') && hacer(rpc('verificar_pago', { p_pago: reportado.id, p_ok: false }))}>No llegó</button>
                           </div>
@@ -150,6 +182,26 @@ export default function ControlDelivery() {
             onListo={() => { setCobrar(null); cargar(); }} />
         )}
       </Hoja>
+
+      {reciboAmpliado && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setReciboAmpliado(null)}
+        >
+          <div className="relative max-h-[90vh] max-w-2xl" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setReciboAmpliado(null)}
+              className="absolute -right-2 -top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white text-xl font-bold text-ciruela shadow-lg"
+              aria-label="Cerrar recibo"
+            >
+              ×
+            </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={reciboAmpliado} alt="Recibo ampliado" className="max-h-[85vh] w-auto rounded-2xl bg-white object-contain shadow-2xl" />
+          </div>
+        </div>
+      )}
     </>
   );
 }

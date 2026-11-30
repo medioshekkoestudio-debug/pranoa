@@ -8,12 +8,20 @@ import { paraEnviar, useCarrito } from '@/lib/carrito';
 import { useProductosVivos } from '@/lib/useProductosVivos';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { aBs, bs, mensajeError, usd } from '@/lib/formato';
-import type { Ajustes, Categoria, Producto, Zona } from '@/lib/tipos';
+import type { Ajustes, Categoria, MetodoPagoConfig, Producto, Zona } from '@/lib/tipos';
 
-type Metodo = 'pago_movil' | 'zelle' | 'efectivo' | 'punto';
-
-export function Delivery({ categorias, productosIniciales, zonas, ajustes }: {
-  categorias: Categoria[]; productosIniciales: Producto[]; zonas: Zona[]; ajustes: Ajustes;
+export function Delivery({
+  categorias,
+  productosIniciales,
+  zonas,
+  ajustes,
+  metodosPago,
+}: {
+  categorias: Categoria[];
+  productosIniciales: Producto[];
+  zonas: Zona[];
+  ajustes: Ajustes;
+  metodosPago: MetodoPagoConfig[];
 }) {
   const productos = useProductosVivos(productosIniciales);
   const carrito = useCarrito('pranoa-carrito-delivery');
@@ -29,6 +37,7 @@ export function Delivery({ categorias, productosIniciales, zonas, ajustes }: {
       setAbierta(true);
     }
   }, []);
+
   const [f, setF] = useState({ nombre: '', telefono: '', zona: '', direccion: '', notas: '', referencia: '' });
 
   // Precargar datos si el cliente ya se registró desde el QR de una mesa
@@ -45,32 +54,64 @@ export function Delivery({ categorias, productosIniciales, zonas, ajustes }: {
       }
     } catch { /* modo privado */ }
   }, []);
-  const [metodo, setMetodo] = useState<Metodo>('pago_movil');
+
+  const [metodoId, setMetodoId] = useState<string>(metodosPago[0]?.id || '');
+  const [comprobanteUrl, setComprobanteUrl] = useState('');
+  const [subiendoRecibo, setSubiendoRecibo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
 
+  const metodoSel = metodosPago.find((m) => m.id === metodoId) || metodosPago[0];
   const zona = zonas.find((z) => z.id === f.zona);
   const envio = zona ? Number(zona.tarifa_usd) : 0;
   const total = carrito.total + envio;
 
+  async function subirRecibo(archivo: File) {
+    if (archivo.size > 5 * 1024 * 1024) {
+      setError('La imagen del recibo debe pesar menos de 5 MB.');
+      return;
+    }
+    setError('');
+    setSubiendoRecibo(true);
+    try {
+      const fd = new FormData();
+      fd.append('archivo', archivo);
+      const r = await fetch('/api/comprobantes', { method: 'POST', body: fd });
+      const d = (await r.json()) as { url?: string; error?: string };
+      if (!r.ok || !d.url) throw new Error(d.error || 'No se pudo subir el recibo.');
+      setComprobanteUrl(d.url);
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setSubiendoRecibo(false);
+    }
+  }
+
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    if (!metodoSel) { setError('Elige una forma de pago.'); return; }
+    if (metodoSel.requiere_comprobante && !comprobanteUrl) {
+      setError('Por favor adjunta la foto del recibo de pago para continuar.');
+      return;
+    }
     setEnviando(true);
     try {
-      const notasPago = metodo === 'efectivo' ? 'Paga en efectivo al recibir' : metodo === 'punto' ? 'Paga con punto al recibir' : '';
       const { data, error } = await supabaseNavegador().rpc('crear_pedido_delivery', {
         p_nombre: f.nombre,
         p_telefono: f.telefono,
         p_direccion: f.direccion,
         p_zona: f.zona,
         p_items: paraEnviar(carrito.items),
-        p_notas: [notasPago, f.notas].filter(Boolean).join(' · ') || null,
-        p_metodo: metodo === 'pago_movil' || metodo === 'zelle' ? metodo : null,
-        p_referencia: f.referencia || null,
+        p_notas: f.notas.trim() || null,
+        p_metodo: metodoSel.requiere_comprobante ? metodoSel.codigo : null,
+        p_referencia: metodoSel.requiere_comprobante ? f.referencia.trim() : null,
+        p_comprobante_url: metodoSel.requiere_comprobante ? comprobanteUrl : null,
+        p_metodo_nombre: metodoSel.nombre,
       });
       if (error) throw error;
       carrito.vaciar();
+      setComprobanteUrl('');
       router.push(`/pedido/${data}`);
     } catch (err) {
       setError(mensajeError(err));
@@ -78,7 +119,11 @@ export function Delivery({ categorias, productosIniciales, zonas, ajustes }: {
     }
   }
 
-  const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value }) });
+  const campo = (k: keyof typeof f) => ({
+    value: f[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      setF({ ...f, [k]: e.target.value }),
+  });
 
   return (
     <>
@@ -103,7 +148,7 @@ export function Delivery({ categorias, productosIniciales, zonas, ajustes }: {
         </button>
       )}
 
-      <Hoja abierta={abierta} onCerrar={() => setAbierta(false)} titulo={paso === 1 ? 'Tu pedido' : 'Datos de entrega'}>
+      <Hoja abierta={abierta} onCerrar={() => setAbierta(false)} titulo={paso === 1 ? 'Tu pedido' : 'Datos de entrega y pago'}>
         {paso === 1 ? (
           <>
             <ResumenCarrito items={carrito.items} cambiar={carrito.cambiar} tasa={tasa} />
@@ -137,28 +182,109 @@ export function Delivery({ categorias, productosIniciales, zonas, ajustes }: {
               <input id="d-notas" className="campo" maxLength={200} {...campo('notas')} />
             </div>
 
+            {/* Selector de forma de pago: muestra los datos de CADA opción al dar click */}
             <div>
               <p className="etiqueta">¿Cómo vas a pagar?</p>
               <div className="grid grid-cols-2 gap-2">
-                {([['pago_movil', 'Pago Móvil'], ['zelle', 'Zelle'], ['efectivo', 'Efectivo al recibir'], ['punto', 'Punto al recibir']] as [Metodo, string][]).map(([v, t]) => (
-                  <button type="button" key={v} onClick={() => setMetodo(v)}
-                    className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${metodo === v ? 'border-oliva bg-oliva text-white' : 'border-ciruela/15 bg-white'}`}>
-                    {t}
+                {metodosPago.map((m) => (
+                  <button
+                    type="button"
+                    key={m.id}
+                    onClick={() => {
+                      setMetodoId(m.id);
+                      setError('');
+                    }}
+                    className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                      metodoSel?.id === m.id
+                        ? 'border-oliva bg-oliva text-white shadow-sm'
+                        : 'border-ciruela/15 bg-white text-ciruela hover:border-oliva/50'
+                    }`}
+                  >
+                    {m.nombre}
                   </button>
                 ))}
               </div>
             </div>
 
-            {(metodo === 'pago_movil' || metodo === 'zelle') && (
-              <div className="rounded-xl bg-crema p-3 text-sm">
-                <p className="font-semibold">
-                  Paga {metodo === 'pago_movil' ? bs(aBs(total, tasa)) : usd(total)} a:
-                </p>
-                <p className="mt-1 whitespace-pre-line text-taupe">
-                  {(metodo === 'pago_movil' ? ajustes.pago_movil_datos : ajustes.zelle_datos) || 'Te enviaremos los datos por WhatsApp.'}
-                </p>
-                <label className="etiqueta mt-3" htmlFor="d-ref">Número de referencia</label>
-                <input id="d-ref" className="campo" required minLength={4} inputMode={metodo === 'pago_movil' ? 'numeric' : 'text'} {...campo('referencia')} />
+            {metodoSel && (
+              <div className="space-y-3 rounded-xl bg-crema p-3.5 text-sm">
+                <div>
+                  <p className="font-bold text-ciruela">
+                    {metodoSel.nombre}
+                    {metodoSel.requiere_comprobante && (
+                      <span className="ml-1.5 font-semibold text-oliva">
+                        · {metodoSel.moneda === 'bs' && tasa > 0 ? bs(aBs(total, tasa)) : usd(total)}
+                      </span>
+                    )}
+                  </p>
+                  {metodoSel.datos && (
+                    <p className="mt-1.5 whitespace-pre-line rounded-lg bg-white/80 p-2.5 text-xs leading-relaxed text-ciruela ring-1 ring-ciruela/10">
+                      {metodoSel.datos}
+                    </p>
+                  )}
+                </div>
+
+                {metodoSel.requiere_comprobante && (
+                  <>
+                    <div>
+                      <label className="etiqueta" htmlFor="d-ref">Número de referencia *</label>
+                      <input
+                        id="d-ref"
+                        className="campo"
+                        required
+                        minLength={4}
+                        placeholder="Últimos dígitos o código de referencia"
+                        inputMode={metodoSel.codigo === 'pago_movil' ? 'numeric' : 'text'}
+                        {...campo('referencia')}
+                      />
+                    </div>
+
+                    <div>
+                      <p className="etiqueta">Recibo / comprobante de pago *</p>
+                      {comprobanteUrl ? (
+                        <div className="flex items-center gap-3 rounded-xl bg-white p-2.5 ring-1 ring-oliva/30">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={comprobanteUrl} alt="Recibo de pago" className="h-16 w-16 rounded-lg object-cover" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-emerald-700">✓ Recibo adjuntado</p>
+                            <label className="mt-1 inline-block cursor-pointer text-xs font-semibold text-oliva underline">
+                              Cambiar foto
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => e.target.files?.[0] && subirRecibo(e.target.files[0])}
+                              />
+                            </label>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setComprobanteUrl('')}
+                            className="h-8 w-8 rounded-full bg-crema text-sm font-bold text-ciruela"
+                            aria-label="Quitar recibo"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-oliva/40 bg-white px-4 py-4 text-center transition hover:border-oliva">
+                          <span className="text-xl">📎</span>
+                          <span className="text-sm font-semibold text-oliva">
+                            {subiendoRecibo ? 'Subiendo recibo…' : 'Adjuntar captura o foto del recibo'}
+                          </span>
+                          <span className="text-xs text-taupe">JPG, PNG o WEBP (máx. 5 MB)</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            disabled={subiendoRecibo}
+                            onChange={(e) => e.target.files?.[0] && subirRecibo(e.target.files[0])}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -172,7 +298,9 @@ export function Delivery({ categorias, productosIniciales, zonas, ajustes }: {
             {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             <div className="flex gap-2">
               <button type="button" className="btn-secundario" onClick={() => setPaso(1)}>Atrás</button>
-              <button className="btn-primario flex-1" disabled={enviando}>{enviando ? 'Enviando…' : 'Confirmar pedido'}</button>
+              <button className="btn-primario flex-1" disabled={enviando || subiendoRecibo}>
+                {enviando ? 'Enviando…' : 'Confirmar pedido'}
+              </button>
             </div>
           </form>
         )}

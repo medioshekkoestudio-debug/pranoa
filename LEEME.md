@@ -31,6 +31,7 @@ la pantalla: aunque alguien manipule la app, la base rechaza lo que su perfil no
    - `supabase/migrations/0007_cocina_subestados_tiempos.sql` (subestados Preparando/Retirar/Entregado por plato y tiempo estimado por comida)
    - `supabase/migrations/0008_flujo_factura_cuenta.sql` (solicitud de factura Mesonero ↔ Cajero con datos del cliente y cierre Pagado)
    - `supabase/migrations/0009_clientes_y_llamadas_nota.sql` (registro de clientes QR, estatus por plato en mesa y nota al llamar mesonero)
+   - `supabase/migrations/0010_metodos_pago_y_recibos.sql` (formas de pago configurables por admin y foto del recibo de pago)
 3. **Authentication → Sign In / Providers → Email**: desactivar **«Allow new users to sign up»**.
    Las cuentas del personal las crea el administrador desde la app.
 4. **Primer administrador**: el personal entra con **usuario**, no con correo; por dentro el usuario `admin_pranoa`
