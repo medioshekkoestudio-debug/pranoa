@@ -30,7 +30,7 @@ export async function perfilActual() {
   const sb = supabaseServidor();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return null;
-  const { data } = await sb.from('perfiles').select('id, nombre, rol, telefono, activo').eq('id', user.id).maybeSingle();
+  const { data } = await sb.from('perfiles').select('*').eq('id', user.id).maybeSingle();
   if (!data || !data.activo) return null;
   return data as import('../tipos').Perfil;
 }

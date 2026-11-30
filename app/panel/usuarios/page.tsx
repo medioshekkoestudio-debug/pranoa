@@ -14,6 +14,7 @@ export default function Personal() {
   const [lista, setLista] = useState<Perfil[]>([]);
   const [correos, setCorreos] = useState<Record<string, string>>({});
   const [nuevo, setNuevo] = useState(false);
+  const [editando, setEditando] = useState<Perfil | null>(null);
   const [clave, setClave] = useState<Perfil | null>(null);
   const [verPermisos, setVerPermisos] = useState(false);
 
@@ -39,31 +40,52 @@ export default function Personal() {
       <main className="mx-auto max-w-3xl space-y-3 px-4 pt-4">
         <button className="text-sm font-semibold text-oliva" onClick={() => setVerPermisos(true)}>¿Qué puede hacer cada perfil?</button>
         {lista.map((p) => (
-          <div key={p.id} className={`tarjeta ${!p.activo ? 'opacity-60' : ''}`}>
+          <div key={p.id} className={`tarjeta space-y-2 ${!p.activo ? 'opacity-60' : ''}`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-semibold">{p.nombre} {p.id === yo.id && <span className="text-xs text-taupe">(tú)</span>}</p>
-                <p className="truncate text-sm text-taupe">{correos[p.id] ? `Usuario: ${correos[p.id]}` : ''}{p.telefono ? ` · ${p.telefono}` : ''}</p>
+                <p className="truncate text-sm text-taupe">
+                  {correos[p.id] ? `Usuario: ${correos[p.id]}` : ''}
+                  {p.telefono ? ` · ${p.telefono}` : ''}
+                  {p.cedula ? ` · CI ${p.cedula}` : ''}
+                </p>
               </div>
               <select className="rounded-full border border-ciruela/15 bg-white px-3 py-1.5 text-sm" value={p.rol} disabled={p.id === yo.id}
                 onChange={(e) => cambiar(p, { rol: e.target.value as Rol })}>
                 {ROLES.map((r) => <option key={r} value={r}>{NOMBRE_ROL[r]}</option>)}
               </select>
             </div>
-            {p.id !== yo.id && (
-              <div className="mt-2 flex gap-2">
-                <button className="btn-chico bg-crema" onClick={() => setClave(p)}>Nueva contraseña</button>
-                <button className={p.activo ? 'btn-peligro py-1' : 'btn-chico bg-emerald-100'} onClick={() => cambiar(p, { activo: !p.activo })}>
-                  {p.activo ? 'Desactivar' : 'Reactivar'}
-                </button>
+
+            {(p.correo || p.direccion || p.contacto_emergencia) && (
+              <div className="space-y-0.5 rounded-xl bg-crema/60 p-2.5 text-xs text-ciruela">
+                {p.correo && <p><b>Correo:</b> {p.correo}</p>}
+                {p.direccion && <p><b>Dirección:</b> {p.direccion}</p>}
+                {p.contacto_emergencia && <p><b>Contacto de emergencia:</b> {p.contacto_emergencia}</p>}
               </div>
             )}
+
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-chico bg-oliva/15 text-oliva-oscuro hover:bg-oliva/25" onClick={() => setEditando(p)}>
+                ✏️ Editar datos
+              </button>
+              {p.id !== yo.id && (
+                <>
+                  <button className="btn-chico bg-crema" onClick={() => setClave(p)}>Nueva contraseña</button>
+                  <button className={p.activo ? 'btn-peligro py-1' : 'btn-chico bg-emerald-100'} onClick={() => cambiar(p, { activo: !p.activo })}>
+                    {p.activo ? 'Desactivar' : 'Reactivar'}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         ))}
       </main>
 
       <Hoja abierta={nuevo} onCerrar={() => setNuevo(false)} titulo="Nueva persona">
         <FormNuevo onListo={() => { setNuevo(false); cargar(); }} />
+      </Hoja>
+      <Hoja abierta={!!editando} onCerrar={() => setEditando(null)} titulo={`Datos de ${editando?.nombre ?? ''}`}>
+        {editando && <FormEditar persona={editando} esYo={editando.id === yo.id} onListo={() => { setEditando(null); cargar(); }} />}
       </Hoja>
       <Hoja abierta={!!clave} onCerrar={() => setClave(null)} titulo={`Contraseña de ${clave?.nombre ?? ''}`}>
         {clave && <FormClave id={clave.id} onListo={() => setClave(null)} />}
@@ -88,9 +110,20 @@ export default function Personal() {
 }
 
 function FormNuevo({ onListo }: { onListo: () => void }) {
-  const [f, setF] = useState({ nombre: '', usuario: '', clave: '', rol: 'mesonero' as Rol, telefono: '' });
+  const [f, setF] = useState({
+    nombre: '',
+    usuario: '',
+    clave: '',
+    rol: 'mesonero' as Rol,
+    telefono: '',
+    correo: '',
+    cedula: '',
+    direccion: '',
+    contacto_emergencia: '',
+  });
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
+
   return (
     <form className="space-y-3" onSubmit={async (e) => {
       e.preventDefault();
@@ -101,17 +134,126 @@ function FormNuevo({ onListo }: { onListo: () => void }) {
       if (!r.ok) { setError(d.error); return; }
       onListo();
     }}>
-      <input className="campo" placeholder="Nombre" required value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
-      <input className="campo" placeholder="Usuario (ej. mesonero2_pranoa)" required autoCapitalize="none" autoCorrect="off" spellCheck={false}
-        pattern="[A-Za-z0-9._\-]{3,40}" title="Letras, números, punto, guion o guion bajo; sin espacios"
-        value={f.usuario} onChange={(e) => setF({ ...f, usuario: e.target.value.trim() })} />
-      <input className="campo" placeholder="Teléfono (opcional)" value={f.telefono} onChange={(e) => setF({ ...f, telefono: e.target.value })} />
-      <input className="campo" placeholder="Contraseña (mín. 8)" required minLength={8} value={f.clave} onChange={(e) => setF({ ...f, clave: e.target.value })} />
-      <select className="campo" value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>
-        {ROLES.map((r) => <option key={r} value={r}>{NOMBRE_ROL[r]}</option>)}
-      </select>
+      <div>
+        <label className="etiqueta">Nombres y apellidos *</label>
+        <input className="campo" placeholder="Ej: Carlos Pérez" required value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
+      </div>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <div>
+          <label className="etiqueta">Usuario de acceso *</label>
+          <input className="campo" placeholder="ej. mesonero2_pranoa" required autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            pattern="[A-Za-z0-9._\-]{3,40}" title="Letras, números, punto, guion o guion bajo; sin espacios"
+            value={f.usuario} onChange={(e) => setF({ ...f, usuario: e.target.value.trim() })} />
+        </div>
+        <div>
+          <label className="etiqueta">Perfil *</label>
+          <select className="campo" value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>
+            {ROLES.map((r) => <option key={r} value={r}>{NOMBRE_ROL[r]}</option>)}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label className="etiqueta">Contraseña (mín. 8 caracteres) *</label>
+        <input className="campo" placeholder="Contraseña inicial" required minLength={8} value={f.clave} onChange={(e) => setF({ ...f, clave: e.target.value })} />
+      </div>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <div>
+          <label className="etiqueta">Teléfono</label>
+          <input className="campo" inputMode="tel" placeholder="0412-1234567" value={f.telefono} onChange={(e) => setF({ ...f, telefono: e.target.value })} />
+        </div>
+        <div>
+          <label className="etiqueta">Cédula de identidad</label>
+          <input className="campo" placeholder="V-12345678" value={f.cedula} onChange={(e) => setF({ ...f, cedula: e.target.value })} />
+        </div>
+      </div>
+      <div>
+        <label className="etiqueta">Correo electrónico</label>
+        <input className="campo" type="email" placeholder="nombre@correo.com" value={f.correo} onChange={(e) => setF({ ...f, correo: e.target.value })} />
+      </div>
+      <div>
+        <label className="etiqueta">Dirección</label>
+        <textarea className="campo" rows={2} placeholder="Urbanización, calle, casa/edificio…" value={f.direccion} onChange={(e) => setF({ ...f, direccion: e.target.value })} />
+      </div>
+      <div>
+        <label className="etiqueta">Contacto de emergencia</label>
+        <input className="campo" placeholder="Nombre, parentesco y teléfono" value={f.contacto_emergencia} onChange={(e) => setF({ ...f, contacto_emergencia: e.target.value })} />
+      </div>
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <button className="btn-primario w-full" disabled={enviando}>{enviando ? 'Creando…' : 'Crear cuenta'}</button>
+    </form>
+  );
+}
+
+function FormEditar({ persona, esYo, onListo }: { persona: Perfil; esYo: boolean; onListo: () => void }) {
+  const [f, setF] = useState({
+    nombre: persona.nombre || '',
+    rol: persona.rol,
+    telefono: persona.telefono || '',
+    correo: persona.correo || '',
+    cedula: persona.cedula || '',
+    direccion: persona.direccion || '',
+    contacto_emergencia: persona.contacto_emergencia || '',
+  });
+  const [error, setError] = useState('');
+  const [guardando, setGuardando] = useState(false);
+
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!f.nombre.trim()) { setError('Escribe nombres y apellidos.'); return; }
+    setGuardando(true); setError('');
+    const datos: Partial<Perfil> = {
+      nombre: f.nombre.trim(),
+      telefono: f.telefono.trim() || null,
+      correo: f.correo.trim() || null,
+      cedula: f.cedula.trim() || null,
+      direccion: f.direccion.trim() || null,
+      contacto_emergencia: f.contacto_emergencia.trim() || null,
+    };
+    if (!esYo) datos.rol = f.rol;
+    const { error } = await supabaseNavegador().from('perfiles').update(datos).eq('id', persona.id);
+    setGuardando(false);
+    if (error) { setError(error.message.replace(/^.*?ERROR:\s*/, '')); return; }
+    onListo();
+  }
+
+  return (
+    <form className="space-y-3" onSubmit={guardar}>
+      <div>
+        <label className="etiqueta">Nombres y apellidos *</label>
+        <input className="campo" required value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
+      </div>
+      {!esYo && (
+        <div>
+          <label className="etiqueta">Perfil</label>
+          <select className="campo" value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>
+            {ROLES.map((r) => <option key={r} value={r}>{NOMBRE_ROL[r]}</option>)}
+          </select>
+        </div>
+      )}
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <div>
+          <label className="etiqueta">Teléfono</label>
+          <input className="campo" inputMode="tel" placeholder="0412-1234567" value={f.telefono} onChange={(e) => setF({ ...f, telefono: e.target.value })} />
+        </div>
+        <div>
+          <label className="etiqueta">Cédula de identidad</label>
+          <input className="campo" placeholder="V-12345678" value={f.cedula} onChange={(e) => setF({ ...f, cedula: e.target.value })} />
+        </div>
+      </div>
+      <div>
+        <label className="etiqueta">Correo electrónico</label>
+        <input className="campo" type="email" placeholder="nombre@correo.com" value={f.correo} onChange={(e) => setF({ ...f, correo: e.target.value })} />
+      </div>
+      <div>
+        <label className="etiqueta">Dirección</label>
+        <textarea className="campo" rows={2} placeholder="Urbanización, calle, casa/edificio…" value={f.direccion} onChange={(e) => setF({ ...f, direccion: e.target.value })} />
+      </div>
+      <div>
+        <label className="etiqueta">Contacto de emergencia</label>
+        <input className="campo" placeholder="Nombre, parentesco y teléfono" value={f.contacto_emergencia} onChange={(e) => setF({ ...f, contacto_emergencia: e.target.value })} />
+      </div>
+      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      <button className="btn-primario w-full" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar datos'}</button>
     </form>
   );
 }

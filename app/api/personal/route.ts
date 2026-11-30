@@ -14,7 +14,7 @@ async function soloAdmin() {
 
 export async function POST(req: Request) {
   if (!(await soloAdmin())) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
-  const { nombre, usuario, clave, rol, telefono } = await req.json();
+  const { nombre, usuario, clave, rol, telefono, correo, cedula, direccion, contacto_emergencia } = await req.json();
   if (!nombre?.trim() || !usuario?.trim() || !ROLES.includes(rol)) return NextResponse.json({ error: 'Datos incompletos' }, { status: 400 });
   if (!usuarioValido(usuario)) return NextResponse.json({ error: 'El usuario solo puede tener letras, números, punto, guion y guion bajo (sin espacios)' }, { status: 400 });
   if (!clave || String(clave).length < 8) return NextResponse.json({ error: 'La contraseña debe tener al menos 8 caracteres' }, { status: 400 });
@@ -25,7 +25,16 @@ export async function POST(req: Request) {
     const msg = error?.message?.includes('already') ? 'Ya existe ese usuario' : error?.message || 'No se pudo crear';
     return NextResponse.json({ error: msg }, { status: 400 });
   }
-  const { error: e2 } = await sb.from('perfiles').insert({ id: data.user.id, nombre: nombre.trim(), rol, telefono: telefono?.trim() || null });
+  const { error: e2 } = await sb.from('perfiles').insert({
+    id: data.user.id,
+    nombre: nombre.trim(),
+    rol,
+    telefono: telefono?.trim() || null,
+    correo: correo?.trim() || null,
+    cedula: cedula?.trim() || null,
+    direccion: direccion?.trim() || null,
+    contacto_emergencia: contacto_emergencia?.trim() || null,
+  });
   if (e2) {
     await sb.auth.admin.deleteUser(data.user.id);
     return NextResponse.json({ error: e2.message }, { status: 400 });

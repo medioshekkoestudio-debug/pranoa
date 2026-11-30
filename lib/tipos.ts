@@ -5,7 +5,17 @@ export type EstadoPedido =
 export type SubestadoItem = 'preparando' | 'retirar' | 'entregado';
 export type MetodoPago = 'pago_movil' | 'zelle' | 'efectivo_usd' | 'efectivo_bs' | 'punto';
 
-export interface Perfil { id: string; nombre: string; rol: Rol; telefono: string | null; activo: boolean }
+export interface Perfil {
+  id: string;
+  nombre: string;
+  rol: Rol;
+  telefono: string | null;
+  correo?: string | null;
+  cedula?: string | null;
+  direccion?: string | null;
+  contacto_emergencia?: string | null;
+  activo: boolean;
+}
 export interface Ajustes {
   nombre: string; lema: string; direccion: string | null; mapa_url: string | null; whatsapp: string | null;
   instagram: string | null; horario: string | null; tasa_bs: number; tasa_fuente: string | null;
