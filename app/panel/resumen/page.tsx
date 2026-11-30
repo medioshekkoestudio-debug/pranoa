@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import { CabeceraPanel } from '@/components/CabeceraPanel';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { useTiempoReal } from '@/lib/tiempoReal';
@@ -29,24 +30,25 @@ function restarDias(fecha: string, d: number) {
 export default function PaginaResumen() {
   const [rango, setRango] = useState(0);
   const [r, setR] = useState<Resumen | null>(null);
-  const [vivo, setVivo] = useState({ mesas: 0, cocina: 0, delivery: 0 });
+  const [vivo, setVivo] = useState({ mesas: 0, cocina: 0, delivery: 0, reservas: 0 });
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
     const hasta = hoyVE();
     const desde = restarDias(hasta, RANGOS[rango].dias);
     const cnt = async (q: PromiseLike<{ count: number | null }>) => (await q).count || 0;
-    const [res, mesas, cocina, delivery] = await Promise.all([
+    const [res, mesas, cocina, delivery, reservas] = await Promise.all([
       sb.rpc('resumen_ventas', { p_desde: desde, p_hasta: hasta }),
       cnt(sb.from('cuentas').select('id', { count: 'exact', head: true }).eq('abierta', true)),
       cnt(sb.from('pedidos').select('id', { count: 'exact', head: true }).in('estado', ['nuevo', 'preparando'])),
       cnt(sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('tipo', 'delivery').in('estado', ['por_aprobar', 'nuevo', 'preparando', 'listo', 'en_ruta'])),
+      cnt(sb.from('reservas').select('id', { count: 'exact', head: true }).in('estado', ['pendiente', 'confirmada']).gte('fecha', hasta)),
     ]);
     setR(res.data as Resumen);
-    setVivo({ mesas, cocina, delivery });
+    setVivo({ mesas, cocina, delivery, reservas });
   }, [rango]);
 
-  useTiempoReal(['pedidos', 'pagos', 'cuentas'], cargar, 60000);
+  useTiempoReal(['pedidos', 'pagos', 'cuentas', 'reservas'], cargar, 60000);
 
   const ticket = r && r.pedidos ? r.ventas_usd / r.pedidos : 0;
   const maxDia = Math.max(1, ...(r?.por_dia || []).map((d) => Number(d.usd)));
@@ -55,12 +57,24 @@ export default function PaginaResumen() {
     <>
       <CabeceraPanel titulo="Resumen" />
       <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
-        <div className="grid grid-cols-3 gap-2">
-          {[['Mesas ocupadas', vivo.mesas], ['En cocina', vivo.cocina], ['Deliveries activos', vivo.delivery]].map(([t, n]) => (
-            <div key={t as string} className="rounded-2xl bg-oliva p-3 text-white">
-              <p className="text-xs opacity-80">{t}</p>
-              <p className="text-2xl font-bold">{n}</p>
-            </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {[
+            { t: 'Mesas ocupadas', n: vivo.mesas, href: '/panel/mesas', sub: 'Ver mapa →', destaca: false },
+            { t: 'En cocina', n: vivo.cocina, href: '/panel/cocina', sub: 'Ver cocina →', destaca: false },
+            { t: 'Deliveries activos', n: vivo.delivery, href: '/panel/delivery', sub: 'Ir a delivery →', destaca: vivo.delivery > 0 },
+            { t: 'Reservas activas', n: vivo.reservas, href: '/panel/reservas', sub: 'Ver reservas →', destaca: vivo.reservas > 0 },
+          ].map((x) => (
+            <Link
+              key={x.t}
+              href={x.href}
+              className={`rounded-2xl p-3.5 text-white shadow-sm transition hover:-translate-y-0.5 active:scale-[0.98] ${
+                x.destaca ? 'bg-naranja' : 'bg-oliva'
+              }`}
+            >
+              <p className="text-xs opacity-90">{x.t}</p>
+              <p className="mt-0.5 text-2xl font-bold">{x.n}</p>
+              <p className="mt-1 text-[0.7rem] font-semibold opacity-90">{x.sub}</p>
+            </Link>
           ))}
         </div>
 

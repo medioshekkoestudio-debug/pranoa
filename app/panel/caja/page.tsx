@@ -6,7 +6,7 @@ import { TasaDelDia } from '@/components/TasaDelDia';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { useTiempoReal } from '@/lib/tiempoReal';
 import { hacer, rpc } from '@/lib/acciones';
-import { METODO_TEXTO, bs, hora, minutosDesde, usd } from '@/lib/formato';
+import { METODO_TEXTO, bs, hora, hoyVE, minutosDesde, usd } from '@/lib/formato';
 import type { Ajustes, Cuenta, Llamada, MetodoPago, Pago, Pedido } from '@/lib/tipos';
 
 interface PagoConDetalle extends Pago {
@@ -29,18 +29,22 @@ export default function Caja() {
   const [porVerificar, setPorVerificar] = useState<PagoConDetalle[]>([]);
   const [hoy, setHoy] = useState<PagoConDetalle[]>([]);
   const [llamadas, setLlamadas] = useState<Llamada[]>([]);
+  const [resumenVivo, setResumenVivo] = useState({ delivery: 0, reservas: 0 });
   const [reciboAmpliado, setReciboAmpliado] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
     const inicio = new Date(); inicio.setHours(0, 0, 0, 0);
+    const hoyFecha = hoyVE();
     const selPago = '*, pedidos(numero, cliente_nombre, cliente_telefono, direccion, notas, forma_pago, zonas_delivery(nombre))';
-    const [a, c, v, h, l] = await Promise.all([
+    const [a, c, v, h, l, delivRes, resvRes] = await Promise.all([
       sb.from('ajustes').select('*').eq('id', 1).single(),
       sb.from('cuentas').select('*, mesas(numero, nombre)').eq('abierta', true).order('abierta_at'),
       sb.from('pagos').select(selPago).eq('verificado', false).order('created_at'),
       sb.from('pagos').select(selPago).eq('verificado', true).gte('created_at', inicio.toISOString()).order('created_at', { ascending: false }),
       sb.from('llamadas').select('*').eq('atendida', false).eq('tipo', 'cuenta'),
+      sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('tipo', 'delivery').in('estado', ['por_aprobar', 'nuevo', 'preparando', 'listo', 'en_ruta']),
+      sb.from('reservas').select('id', { count: 'exact', head: true }).in('estado', ['pendiente', 'confirmada']).gte('fecha', hoyFecha),
     ]);
     setAj(a.data as Ajustes);
     const cs = (c.data || []) as (Cuenta & { mesas: { numero: number; nombre?: string } })[];
@@ -48,6 +52,7 @@ export default function Caja() {
     setPorVerificar((v.data || []) as unknown as PagoConDetalle[]);
     setHoy((h.data || []) as unknown as PagoConDetalle[]);
     setLlamadas((l.data || []) as Llamada[]);
+    setResumenVivo({ delivery: delivRes.count || 0, reservas: resvRes.count || 0 });
     const ids = cs.map((x) => x.id);
     if (ids.length) {
       const [p, pg] = await Promise.all([
@@ -59,7 +64,7 @@ export default function Caja() {
     } else { setPedidos([]); setPagosCuentas([]); }
   }, []);
 
-  useTiempoReal(['pagos', 'cuentas', 'pedidos', 'llamadas', 'ajustes'], cargar, 30000);
+  useTiempoReal(['pagos', 'cuentas', 'pedidos', 'llamadas', 'ajustes', 'reservas'], cargar, 30000);
 
   const totalCuenta = (id: string) => pedidos.filter((p) => p.cuenta_id === id).reduce((s, p) => s + Number(p.subtotal_usd), 0);
   const pagadoCuenta = (id: string) => pagosCuentas.filter((p) => p.cuenta_id === id && p.verificado).reduce((s, p) => s + Number(p.monto_usd), 0);
@@ -132,7 +137,40 @@ export default function Caja() {
   return (
     <>
       <CabeceraPanel titulo="Caja" />
-      <main className="mx-auto grid max-w-6xl gap-4 px-4 pt-4 lg:grid-cols-2">
+      <main className="mx-auto max-w-6xl space-y-4 px-4 pt-4">
+        {/* Resumen rápido en vivo (solo visible para Caja y Administrador) */}
+        <section className="grid grid-cols-3 gap-2.5">
+          <Link
+            href="/panel/delivery"
+            className={`rounded-2xl p-3.5 text-white shadow-sm transition hover:-translate-y-0.5 active:scale-[0.98] ${
+              resumenVivo.delivery > 0 ? 'bg-naranja' : 'bg-oliva'
+            }`}
+          >
+            <p className="text-xs opacity-90">Deliveries activos</p>
+            <p className="mt-0.5 text-2xl font-bold">{resumenVivo.delivery}</p>
+            <p className="mt-1 text-[0.7rem] font-semibold opacity-90">Ir a delivery →</p>
+          </Link>
+          <Link
+            href="/panel/reservas"
+            className={`rounded-2xl p-3.5 text-white shadow-sm transition hover:-translate-y-0.5 active:scale-[0.98] ${
+              resumenVivo.reservas > 0 ? 'bg-naranja' : 'bg-oliva'
+            }`}
+          >
+            <p className="text-xs opacity-90">Reservas activas</p>
+            <p className="mt-0.5 text-2xl font-bold">{resumenVivo.reservas}</p>
+            <p className="mt-1 text-[0.7rem] font-semibold opacity-90">Ver reservas →</p>
+          </Link>
+          <Link
+            href="/panel/mesas"
+            className="rounded-2xl bg-oliva p-3.5 text-white shadow-sm transition hover:-translate-y-0.5 active:scale-[0.98]"
+          >
+            <p className="text-xs opacity-90">Mesas abiertas</p>
+            <p className="mt-0.5 text-2xl font-bold">{cuentas.length}</p>
+            <p className="mt-1 text-[0.7rem] font-semibold opacity-90">Ver mesas →</p>
+          </Link>
+        </section>
+
+        <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           {aj && <TasaDelDia tasa={Number(aj.tasa_bs)} actualizada={aj.tasa_actualizada} fuente={aj.tasa_fuente} onCambio={cargar} />}
 
@@ -227,6 +265,7 @@ export default function Caja() {
             {hoy.length === 0 && <p className="text-sm text-taupe">Aún no hay pagos verificados hoy.</p>}
             {hoy.map((p) => renderTarjetaPago(p, false))}
           </section>
+        </div>
         </div>
       </main>
 
