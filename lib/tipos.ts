@@ -35,6 +35,7 @@ export interface Producto {
   id: string; categoria_id: string | null; nombre: string; descripcion: string | null; precio_usd: number;
   costo_usd?: number | null; foto_url: string | null; alergenos: string[]; disponible: boolean;
   activo?: boolean; solo_salon: boolean; orden: number; tiempo_prep_min?: number | null;
+  stock?: number | null; stock_minimo?: number;
 }
 export interface Mesa { id: string; nombre: string; numero: number; ambiente: 'salon' | 'terraza'; capacidad: number; token: string; activa: boolean }
 export interface Cuenta {

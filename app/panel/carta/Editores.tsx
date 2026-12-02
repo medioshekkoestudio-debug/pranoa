@@ -16,6 +16,8 @@ export function EditorProducto({ producto, categorias, onListo }: { producto: Pr
     activo: producto?.activo !== false,
     orden: producto?.orden ?? 0,
     tiempo_prep_min: producto?.tiempo_prep_min != null ? String(producto.tiempo_prep_min) : '',
+    stock: producto?.stock != null ? String(producto.stock) : '',
+    stock_minimo: producto?.stock_minimo != null ? String(producto.stock_minimo) : '5',
     foto_url: producto?.foto_url || '',
   });
   const [subiendo, setSubiendo] = useState(false);
@@ -36,12 +38,17 @@ export function EditorProducto({ producto, categorias, onListo }: { producto: Pr
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    const stockNum = f.stock.trim() === '' ? null : Math.max(0, Math.floor(Number(f.stock) || 0));
+    const stockMinNum = Math.max(0, Math.floor(Number(f.stock_minimo) || 5));
     const datos = {
       nombre: f.nombre.trim(), descripcion: f.descripcion.trim() || null,
       precio_usd: Number(f.precio_usd), costo_usd: f.costo_usd === '' ? null : Number(f.costo_usd),
       categoria_id: f.categoria_id || null, alergenos: f.alergenos, solo_salon: f.solo_salon,
       activo: f.activo, orden: Number(f.orden) || 0,
       tiempo_prep_min: f.tiempo_prep_min === '' ? null : Math.max(1, Math.min(240, Number(f.tiempo_prep_min) || 15)),
+      stock: stockNum,
+      stock_minimo: stockMinNum,
+      ...(stockNum !== null ? { disponible: stockNum > 0 } : {}),
       foto_url: f.foto_url || null,
     };
     const sb = supabaseNavegador();
@@ -73,6 +80,31 @@ export function EditorProducto({ producto, categorias, onListo }: { producto: Pr
       {Number(f.costo_usd) > 0 && Number(f.precio_usd) > 0 && (
         <p className="text-sm text-taupe">Escandallo: margen de {Math.round((1 - Number(f.costo_usd) / Number(f.precio_usd)) * 100)}% · ganancia ${(Number(f.precio_usd) - Number(f.costo_usd)).toFixed(2)} por plato</p>
       )}
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-crema/70 p-3">
+        <div>
+          <label className="etiqueta text-xs">Stock disponible</label>
+          <input
+            className="campo py-2 text-sm"
+            type="number"
+            min={0}
+            placeholder="Vacío = sin límite"
+            value={f.stock}
+            onChange={(e) => setF({ ...f, stock: e.target.value })}
+          />
+          <p className="mt-0.5 text-[0.68rem] text-taupe">Se descuenta solo con cada pedido.</p>
+        </div>
+        <div>
+          <label className="etiqueta text-xs">Alerta stock bajo</label>
+          <input
+            className="campo py-2 text-sm"
+            type="number"
+            min={0}
+            value={f.stock_minimo}
+            onChange={(e) => setF({ ...f, stock_minimo: e.target.value })}
+          />
+          <p className="mt-0.5 text-[0.68rem] text-taupe">Avisa al admin al llegar a este mínimo.</p>
+        </div>
+      </div>
       <select className="campo" value={f.categoria_id} onChange={(e) => setF({ ...f, categoria_id: e.target.value })}>
         <option value="">Sin categoría</option>
         {categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
