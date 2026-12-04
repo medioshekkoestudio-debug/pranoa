@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { CabeceraPanel } from '@/components/CabeceraPanel';
 import { Hoja } from '@/components/Hoja';
 import { FormPago } from '@/components/FormPago';
+import { PreCuenta } from '@/components/PreCuenta';
 import { TomarPedido } from '@/components/TomarPedido';
 import { usePerfil } from '../../MarcoPanel';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
@@ -27,8 +28,10 @@ export default function DetalleMesa() {
   const [llamadas, setLlamadas] = useState<Llamada[]>([]);
   const [libres, setLibres] = useState<Mesa[]>([]);
   const [tasa, setTasa] = useState(0);
+  const [negocio, setNegocio] = useState<{ nombre?: string; lema?: string; direccion?: string | null }>({});
   const [pestana, setPestana] = useState<Pestana>('pedidos');
   const [hoja, setHoja] = useState<'' | 'pedido' | 'mover' | 'factura'>('');
+  const [pasoFactura, setPasoFactura] = useState<'precuenta' | 'solicitar'>('precuenta');
   const [pedidoEditar, setPedidoEditar] = useState<Pedido | null>(null);
   const [datosFactura, setDatosFactura] = useState({ nombre: '', cedula: '', telefono: '', correo: '' });
   const [enviandoFactura, setEnviandoFactura] = useState(false);
@@ -44,12 +47,17 @@ export default function DetalleMesa() {
     const [m, c, a, l] = await Promise.all([
       sb.from('mesas').select('*').eq('id', id).single(),
       sb.from('cuentas').select('*').eq('mesa_id', id).eq('abierta', true).maybeSingle(),
-      sb.from('ajustes').select('tasa_bs').eq('id', 1).single(),
+      sb.from('ajustes').select('nombre, lema, direccion, tasa_bs').eq('id', 1).single(),
       sb.from('llamadas').select('*').eq('mesa_id', id).eq('atendida', false),
     ]);
     setMesa(m.data as Mesa);
     setCuenta((c.data as Cuenta) || null);
     setTasa(Number(a.data?.tasa_bs || 0));
+    setNegocio({
+      nombre: a.data?.nombre,
+      lema: a.data?.lema,
+      direccion: a.data?.direccion,
+    });
     setLlamadas((l.data || []) as Llamada[]);
     if (c.data) {
       const [p, pg] = await Promise.all([
@@ -74,13 +82,14 @@ export default function DetalleMesa() {
     setHoja('mover');
   }
 
-  function abrirSolicitarFactura() {
+  function abrirPreCuenta() {
     setDatosFactura({
       nombre: cuenta?.cliente_nombre || '',
       cedula: cuenta?.cliente_cedula || '',
       telefono: cuenta?.cliente_telefono || '',
       correo: cuenta?.cliente_correo || '',
     });
+    setPasoFactura('precuenta');
     setHoja('factura');
   }
 
@@ -172,9 +181,14 @@ export default function DetalleMesa() {
                 <button
                   type="button"
                   className="btn-chico flex-1 bg-naranja py-2.5 text-white hover:bg-naranja-oscuro"
-                  onClick={abrirSolicitarFactura}
+                  onClick={abrirPreCuenta}
                 >
-                  🧾 {cuenta.factura_estado === 'solicitada' ? 'Actualizar solicitud factura' : 'Solicitar factura / recibo'}
+                  🧾{' '}
+                  {cuenta.factura_estado === 'solicitada'
+                    ? 'Pre-cuenta / Actualizar factura'
+                    : cuenta.factura_estado === 'lista'
+                      ? 'Ver pre-cuenta'
+                      : 'Pre-cuenta y factura'}
                 </button>
                 {esCaja && cuenta.factura_estado === 'solicitada' && (
                   <button
@@ -355,46 +369,126 @@ export default function DetalleMesa() {
         />
       </Hoja>
 
-      <Hoja abierta={hoja === 'factura'} onCerrar={() => setHoja('')} titulo={`Solicitar factura · Mesa ${mesa.nombre || mesa.numero}`}>
-        <form onSubmit={enviarSolicitudFactura} className="space-y-3">
-          <div className="space-y-1 rounded-xl bg-crema/70 p-3 text-sm">
-            <div className="flex justify-between text-xs text-taupe">
-              <span>Subtotal</span>
-              <span>{usd(subtotal)}</span>
-            </div>
-            {ivaTotal > 0 && (
-              <div className="flex justify-between text-xs text-taupe">
-                <span>IVA</span>
-                <span>{usd(ivaTotal)}</span>
-              </div>
-            )}
-            <div className="flex justify-between font-bold">
-              <span>Total de la cuenta</span>
-              <span>{usd(total)}</span>
-            </div>
-            {tasa > 0 && <p className="text-right text-xs text-taupe">{bs(aBs(total, tasa))}</p>}
-          </div>
-          <p className="text-xs text-taupe">Datos del cliente para la factura o recibo (opcionales):</p>
-          <div>
-            <label className="etiqueta">Nombre o razón social</label>
-            <input className="campo" placeholder="Ej: María Pérez" value={datosFactura.nombre} onChange={(e) => setDatosFactura({ ...datosFactura, nombre: e.target.value })} />
-          </div>
-          <div>
-            <label className="etiqueta">Cédula / RIF</label>
-            <input className="campo" placeholder="Ej: V-12345678" value={datosFactura.cedula} onChange={(e) => setDatosFactura({ ...datosFactura, cedula: e.target.value })} />
-          </div>
-          <div>
-            <label className="etiqueta">Teléfono</label>
-            <input className="campo" inputMode="tel" placeholder="Ej: 0412-1234567" value={datosFactura.telefono} onChange={(e) => setDatosFactura({ ...datosFactura, telefono: e.target.value })} />
-          </div>
-          <div>
-            <label className="etiqueta">Correo electrónico</label>
-            <input className="campo" type="email" placeholder="cliente@correo.com" value={datosFactura.correo} onChange={(e) => setDatosFactura({ ...datosFactura, correo: e.target.value })} />
-          </div>
-          <button className="btn-naranja w-full" disabled={enviandoFactura}>
-            {enviandoFactura ? 'Enviando a caja…' : 'Enviar solicitud a caja'}
+      <Hoja
+        abierta={hoja === 'factura'}
+        onCerrar={() => setHoja('')}
+        titulo={
+          pasoFactura === 'precuenta'
+            ? `Pre-cuenta · Mesa ${mesa.nombre || mesa.numero}`
+            : `Solicitar factura · Mesa ${mesa.nombre || mesa.numero}`
+        }
+      >
+        <div className="mb-4 flex rounded-full bg-crema p-1 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setPasoFactura('precuenta')}
+            className={`flex-1 rounded-full py-1.5 transition ${
+              pasoFactura === 'precuenta' ? 'bg-oliva text-white' : 'text-ciruela'
+            }`}
+          >
+            1. Verificar pre-cuenta
           </button>
-        </form>
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={() => setPasoFactura('solicitar')}
+            className={`flex-1 rounded-full py-1.5 transition disabled:opacity-40 ${
+              pasoFactura === 'solicitar' ? 'bg-naranja text-white' : 'text-ciruela'
+            }`}
+          >
+            2. Solicitar a caja
+          </button>
+        </div>
+
+        {pasoFactura === 'precuenta' && cuenta ? (
+          <PreCuenta
+            mesaNombre={mesa.nombre || String(mesa.numero)}
+            cuenta={cuenta}
+            pedidos={pedidos}
+            pagos={pagos}
+            tasa={tasa}
+            atendidoPor={perfil.nombre}
+            negocio={negocio}
+            accionesInferiores={
+              <>
+                {cuenta.factura_estado === 'lista' && (
+                  <div className="rounded-xl bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 ring-1 ring-indigo-200">
+                    🧾 La factura ya está lista en caja. Si el cliente agregó o modificó algo, puedes volver a solicitarla.
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={items.length === 0}
+                  className="btn-naranja w-full"
+                  onClick={() => setPasoFactura('solicitar')}
+                >
+                  {cuenta.factura_estado === 'solicitada'
+                    ? 'Actualizar solicitud en caja →'
+                    : cuenta.factura_estado === 'lista'
+                      ? 'Volver a solicitar factura a caja →'
+                      : '✓ Cliente verificó · Solicitar factura a caja →'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secundario w-full py-2.5 text-sm"
+                  onClick={() => setHoja('')}
+                >
+                  ← Volver a la mesa (editar pedidos)
+                </button>
+              </>
+            }
+          />
+        ) : (
+          <form onSubmit={enviarSolicitudFactura} className="space-y-3">
+            <button
+              type="button"
+              onClick={() => setPasoFactura('precuenta')}
+              className="text-xs font-semibold text-oliva hover:underline"
+            >
+              ← Volver a la pre-cuenta
+            </button>
+            <div className="space-y-1 rounded-xl bg-crema/70 p-3 text-sm">
+              <p className="text-xs font-semibold text-ciruela">
+                {items.reduce((s, i) => s + i.cantidad, 0)} artículo(s) verificados
+              </p>
+              <div className="flex justify-between text-xs text-taupe">
+                <span>Subtotal</span>
+                <span>{usd(subtotal)}</span>
+              </div>
+              {ivaTotal > 0 && (
+                <div className="flex justify-between text-xs text-taupe">
+                  <span>IVA</span>
+                  <span>{usd(ivaTotal)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold">
+                <span>Total de la cuenta</span>
+                <span>{usd(total)}</span>
+              </div>
+              {tasa > 0 && <p className="text-right text-xs text-taupe">{bs(aBs(total, tasa))}</p>}
+            </div>
+            <p className="text-xs text-taupe">Datos del cliente para la factura o recibo (opcionales):</p>
+            <div>
+              <label className="etiqueta">Nombre o razón social</label>
+              <input className="campo" placeholder="Ej: María Pérez" value={datosFactura.nombre} onChange={(e) => setDatosFactura({ ...datosFactura, nombre: e.target.value })} />
+            </div>
+            <div>
+              <label className="etiqueta">Cédula / RIF</label>
+              <input className="campo" placeholder="Ej: V-12345678" value={datosFactura.cedula} onChange={(e) => setDatosFactura({ ...datosFactura, cedula: e.target.value })} />
+            </div>
+            <div>
+              <label className="etiqueta">Teléfono</label>
+              <input className="campo" inputMode="tel" placeholder="Ej: 0412-1234567" value={datosFactura.telefono} onChange={(e) => setDatosFactura({ ...datosFactura, telefono: e.target.value })} />
+            </div>
+            <div>
+              <label className="etiqueta">Correo electrónico</label>
+              <input className="campo" type="email" placeholder="cliente@correo.com" value={datosFactura.correo} onChange={(e) => setDatosFactura({ ...datosFactura, correo: e.target.value })} />
+            </div>
+            <button className="btn-naranja w-full" disabled={enviandoFactura}>
+              {enviandoFactura ? 'Enviando a caja…' : 'Enviar solicitud a caja'}
+            </button>
+          </form>
+        )}
       </Hoja>
 
       <Hoja abierta={hoja === 'mover'} onCerrar={() => setHoja('')} titulo="Mover a otra mesa">

@@ -2,6 +2,8 @@
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { CabeceraPanel } from '@/components/CabeceraPanel';
+import { Hoja } from '@/components/Hoja';
+import { PreCuenta } from '@/components/PreCuenta';
 import { TasaDelDia } from '@/components/TasaDelDia';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { useTiempoReal } from '@/lib/tiempoReal';
@@ -34,6 +36,7 @@ export default function Caja() {
   const [llamadas, setLlamadas] = useState<Llamada[]>([]);
   const [resumenVivo, setResumenVivo] = useState({ delivery: 0, reservas: 0 });
   const [reciboAmpliado, setReciboAmpliado] = useState<string | null>(null);
+  const [cuentaPreCuenta, setCuentaPreCuenta] = useState<(Cuenta & { mesas: { numero: number; nombre?: string } }) | null>(null);
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
@@ -61,8 +64,8 @@ export default function Caja() {
     const ids = cs.map((x) => x.id);
     if (ids.length) {
       const [p, pg] = await Promise.all([
-        sb.from('pedidos').select('id, cuenta_id, subtotal_usd, iva_usd, estado').in('cuenta_id', ids).neq('estado', 'cancelado'),
-        sb.from('pagos').select('cuenta_id, monto_usd, verificado').in('cuenta_id', ids),
+        sb.from('pedidos').select('id, numero, cuenta_id, subtotal_usd, iva_usd, iva_porcentaje, estado, created_at, pedido_items(*)').in('cuenta_id', ids).neq('estado', 'cancelado').order('created_at'),
+        sb.from('pagos').select('id, cuenta_id, monto_usd, verificado').in('cuenta_id', ids),
       ]);
       setPedidos((p.data || []) as Pedido[]);
       setPagosCuentas((pg.data || []) as Pago[]);
@@ -266,6 +269,13 @@ export default function Caja() {
                     >
                       ✓ Factura lista (avisar mesonero)
                     </button>
+                    <button
+                      type="button"
+                      className="btn-chico bg-crema py-2"
+                      onClick={() => setCuentaPreCuenta(c)}
+                    >
+                      🧾 Ver pre-cuenta
+                    </button>
                     <Link href={`/panel/mesas/${c.mesa_id}`} className="btn-chico bg-crema py-2">
                       Ver / Cobrar
                     </Link>
@@ -330,6 +340,41 @@ export default function Caja() {
         </div>
         </div>
       </main>
+
+      <Hoja
+        abierta={Boolean(cuentaPreCuenta)}
+        onCerrar={() => setCuentaPreCuenta(null)}
+        titulo={`Pre-cuenta · Mesa ${cuentaPreCuenta?.mesas?.nombre || cuentaPreCuenta?.mesas?.numero || ''}`}
+      >
+        {cuentaPreCuenta && (
+          <PreCuenta
+            mesaNombre={cuentaPreCuenta.mesas?.nombre || String(cuentaPreCuenta.mesas?.numero || '')}
+            cuenta={cuentaPreCuenta}
+            pedidos={pedidos.filter((p) => p.cuenta_id === cuentaPreCuenta.id)}
+            pagos={pagosCuentas.filter((p) => p.cuenta_id === cuentaPreCuenta.id)}
+            tasa={Number(aj?.tasa_bs || 0)}
+            negocio={aj || undefined}
+            mostrarDatosCliente
+            accionesInferiores={
+              cuentaPreCuenta.factura_estado === 'solicitada' ? (
+                <button
+                  type="button"
+                  className="btn-chico w-full bg-indigo-600 py-2.5 text-white hover:bg-indigo-700"
+                  onClick={async () => {
+                    const ok = await hacer(rpc('marcar_factura_lista', { p_cuenta: cuentaPreCuenta.id }));
+                    if (ok) {
+                      setCuentaPreCuenta(null);
+                      cargar();
+                    }
+                  }}
+                >
+                  ✓ Factura lista (avisar mesonero)
+                </button>
+              ) : undefined
+            }
+          />
+        )}
+      </Hoja>
 
       {/* Visor ampliado del recibo de pago */}
       {reciboAmpliado && (

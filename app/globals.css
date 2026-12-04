@@ -55,5 +55,23 @@ body {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 @media print {
-  body { background: white; }
+  body {
+    background: white !important;
+  }
+  body.imprimiendo-precuenta > *:not(.portal-impresion-precuenta) {
+    display: none !important;
+  }
+  body.imprimiendo-precuenta > .portal-impresion-precuenta {
+    display: block !important;
+    width: 100%;
+    max-width: 80mm;
+    margin: 0 auto;
+    padding: 8px 4px;
+    background: white !important;
+    color: #111 !important;
+    font-size: 12px;
+  }
+  body.imprimiendo-precuenta .no-imprimir {
+    display: none !important;
+  }
 }
