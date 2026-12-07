@@ -23,10 +23,13 @@ const cabecerasSeguridad = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   // geolocation=(self) mantiene activo el botón GPS del mapa de Delivery en el propio dominio
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), interest-cohort=()' },
+  { key: 'X-DNS-Prefetch-Control', value: 'on' },
   { key: 'Content-Security-Policy', value: csp },
 ];
 
 const nextConfig = {
+  reactStrictMode: true,
+  poweredByHeader: false,
   images: { remotePatterns: [{ protocol: 'https', hostname: '*.supabase.co' }] },
   async headers() {
     return [

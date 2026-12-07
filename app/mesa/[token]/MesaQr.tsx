@@ -532,17 +532,32 @@ export function MesaQr({
             {guardandoCli ? 'Guardando perfil…' : cliente ? 'Actualizar mis datos' : 'Guardar mi perfil'}
           </button>
           {cliente && (
-            <div className="flex gap-2 border-t border-ciruela/10 pt-3">
+            <div className="space-y-2 border-t border-ciruela/10 pt-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="btn-secundario flex-1 py-2 text-sm"
+                  onClick={() => { cargarPedidos(); setHoja('estatus'); }}
+                >
+                  Ver estatus mesa
+                </button>
+                <Link href="/delivery" className="btn-naranja flex-1 py-2 text-sm">
+                  Pedir delivery
+                </Link>
+              </div>
               <button
                 type="button"
-                className="btn-secundario flex-1 py-2 text-sm"
-                onClick={() => { cargarPedidos(); setHoja('estatus'); }}
+                className="w-full py-1 text-center text-xs text-taupe underline hover:text-red-700"
+                onClick={() => {
+                  try { localStorage.removeItem(CLAVE_CLIENTE); } catch { /* sin storage */ }
+                  setCliente(null);
+                  setFormCli({ nombre: '', cedula: '', telefono: '', correo: '' });
+                  setHoja('');
+                  mostrar('Tus datos se borraron de este dispositivo.');
+                }}
               >
-                Ver estatus mesa
+                Borrar mis datos de este dispositivo
               </button>
-              <Link href="/delivery" className="btn-naranja flex-1 py-2 text-sm">
-                Pedir delivery
-              </Link>
             </div>
           )}
         </form>

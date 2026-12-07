@@ -63,6 +63,29 @@ export function MarcoPanel({ perfil, children }: { perfil: Perfil; children: Rea
 
   const recontar = useCallback(async () => setContadores(await contar(perfil)), [perfil]);
 
+  // Latido cada 30 s: expulsa en el acto si el administrador desactiva la cuenta mientras está conectada
+  const expulsarSiInactivo = useCallback(async () => {
+    try {
+      const sb = supabaseNavegador();
+      const { data, error } = await sb
+        .from('perfiles')
+        .select('activo')
+        .eq('id', perfil.id)
+        .maybeSingle();
+      if (!error && data && data.activo === false) {
+        await sb.auth.signOut();
+        window.location.href = '/entrar?inactivo=1';
+      }
+    } catch {
+      /* nunca expulsar ante un fallo transitorio de red */
+    }
+  }, [perfil.id]);
+
+  useEffect(() => {
+    const t = setInterval(expulsarSiInactivo, 30000);
+    return () => clearInterval(t);
+  }, [expulsarSiInactivo]);
+
   // Desbloquear Web Audio en el primer toque del usuario para garantizar sonidos de notificación
   useEffect(() => {
     const desbloquear = () => {
@@ -78,8 +101,12 @@ export function MarcoPanel({ perfil, children }: { perfil: Perfil; children: Rea
 
   // alertas con sonido y notificación según el perfil
   // los contadores se recalculan agrupando ráfagas; los avisos se revisan evento por evento
-  useTiempoReal(['pedidos', 'pedido_items', 'cuentas', 'llamadas', 'reservas'], () => { recontar(); }, 30000, (c) => {
+  useTiempoReal(['pedidos', 'pedido_items', 'cuentas', 'llamadas', 'reservas', 'perfiles'], () => { recontar(); }, 30000, (c) => {
     const fila = (c.new || {}) as Record<string, unknown>;
+    if (c.table === 'perfiles' && String(fila.id || '') === perfil.id && fila.activo === false) {
+      void expulsarSiInactivo();
+      return;
+    }
     const r = perfil.rol;
     // Con RLS, Supabase no manda el registro anterior: se recuerda aquí el último estado visto
     const id = String(fila.id || '');

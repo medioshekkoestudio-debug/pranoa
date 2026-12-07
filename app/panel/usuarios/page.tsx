@@ -162,8 +162,17 @@ function FormNuevo({ onListo }: { onListo: () => void }) {
         </div>
       </div>
       <div>
-        <label className="etiqueta">Contraseña (mín. 8 caracteres) *</label>
-        <input className="campo" placeholder="Contraseña inicial" required minLength={8} value={f.clave} onChange={(e) => setF({ ...f, clave: e.target.value })} />
+        <label className="etiqueta">
+          Contraseña (letras y números; mín. {f.rol === 'admin' || f.rol === 'cajero' ? '10' : '8'} caracteres) *
+        </label>
+        <input
+          className="campo"
+          placeholder="Contraseña inicial segura"
+          required
+          minLength={f.rol === 'admin' || f.rol === 'cajero' ? 10 : 8}
+          value={f.clave}
+          onChange={(e) => setF({ ...f, clave: e.target.value })}
+        />
       </div>
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div>
@@ -282,7 +291,7 @@ function FormClave({ id, onListo }: { id: string; onListo: () => void }) {
       alert('Contraseña cambiada. Pásasela a la persona.');
       onListo();
     }}>
-      <input className="campo" placeholder="Nueva contraseña (mín. 8)" required minLength={8} value={clave} onChange={(e) => setClave(e.target.value)} />
+      <input className="campo" placeholder="Nueva contraseña (letras y números; mín. 8 o 10)" required minLength={8} value={clave} onChange={(e) => setClave(e.target.value)} />
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <button className="btn-primario w-full">Guardar</button>
     </form>

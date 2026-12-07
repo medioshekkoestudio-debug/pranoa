@@ -25,10 +25,14 @@ export default function GestorCarta() {
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
-    // el admin ve costos y stock completo; el resto usa la vista sin costos
+    // el admin usa RPC segura (con costos y stock completo); el resto usa la vista sin costos
     const [c, p] = await Promise.all([
       sb.from('categorias').select('*').order('orden'),
-      esAdmin ? sb.from('productos').select('*').order('orden') : sb.from('productos_publicos').select('*').order('orden'),
+      esAdmin
+        ? sb.rpc('productos_admin').then(async (res) =>
+            res.error ? await sb.from('productos').select('*').order('orden') : res,
+          )
+        : sb.from('productos_publicos').select('*').order('orden'),
     ]);
     setCats((c.data || []) as Categoria[]);
     setProds((p.data || []) as Producto[]);

@@ -1,13 +1,23 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { usuarioACorreo } from '@/lib/usuario';
+
+const AVISO_INACTIVO = 'Tu cuenta fue desactivada. Contacta al administrador de Pranoa.';
 
 export function FormEntrar() {
   const [correo, setCorreo] = useState('');
   const [clave, setClave] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get('inactivo') === '1') {
+        setError(AVISO_INACTIVO);
+      }
+    } catch { /* sin search */ }
+  }, []);
 
   async function entrar(e: React.FormEvent) {
     e.preventDefault();
@@ -20,6 +30,23 @@ export function FormEntrar() {
       setCargando(false);
       return;
     }
+
+    // Verificar antes de entrar que la cuenta siga activa en `perfiles`
+    const { data: { user } } = await sb.auth.getUser();
+    if (user) {
+      const { data: perfil, error: perfilErr } = await sb
+        .from('perfiles')
+        .select('activo')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (!perfilErr && (!perfil || perfil.activo === false)) {
+        await sb.auth.signOut();
+        setError(AVISO_INACTIVO);
+        setCargando(false);
+        return;
+      }
+    }
+
     // recarga completa para que el servidor lea la sesión nueva
     window.location.href = '/panel';
   }
