@@ -4,29 +4,8 @@ import Link from 'next/link';
 import { CabeceraPanel } from '@/components/CabeceraPanel';
 import { supabaseNavegador } from '@/lib/supabase/cliente';
 import { useTiempoReal } from '@/lib/tiempoReal';
-import { METODO_TEXTO, bs, hora, hoyVE, usd } from '@/lib/formato';
+import { METODO_TEXTO, bs, hoyVE, usd } from '@/lib/formato';
 import type { MetodoPago } from '@/lib/tipos';
-
-interface EventoAuditoriaFila {
-  id: number;
-  accion: string;
-  severidad: 'info' | 'alerta' | 'critica';
-  entidad: string | null;
-  entidad_id: string | null;
-  actor_nombre: string | null;
-  detalle: Record<string, unknown> | null;
-  created_at: string;
-}
-
-const TEXTO_ACCION: Record<string, string> = {
-  cierre_mesa_sin_pago: 'Mesa cerrada con saldo pendiente',
-  cierre_cortesia: 'Cuenta cerrada como cortesía',
-  cancelacion_en_cocina: 'Pedido cancelado estando en cocina/ruta',
-  referencia_duplicada: 'Intento de usar referencia de pago duplicada',
-  cambio_tasa: 'Cambio manual o ajuste de tasa',
-  crear_personal: 'Nuevo usuario de personal creado',
-  cambiar_clave_personal: 'Contraseña de personal cambiada',
-};
 
 interface Resumen {
   subtotal_usd?: number; iva_usd?: number; envio_usd?: number;
@@ -53,27 +32,24 @@ export default function PaginaResumen() {
   const [rango, setRango] = useState(0);
   const [r, setR] = useState<Resumen | null>(null);
   const [vivo, setVivo] = useState({ mesas: 0, cocina: 0, delivery: 0, reservas: 0 });
-  const [eventos, setEventos] = useState<EventoAuditoriaFila[]>([]);
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
     const hasta = hoyVE();
     const desde = restarDias(hasta, RANGOS[rango].dias);
     const cnt = async (q: PromiseLike<{ count: number | null }>) => (await q).count || 0;
-    const [res, mesas, cocina, delivery, reservas, aud] = await Promise.all([
+    const [res, mesas, cocina, delivery, reservas] = await Promise.all([
       sb.rpc('resumen_ventas', { p_desde: desde, p_hasta: hasta }),
       cnt(sb.from('cuentas').select('id', { count: 'exact', head: true }).eq('abierta', true)),
       cnt(sb.from('pedidos').select('id', { count: 'exact', head: true }).in('estado', ['nuevo', 'preparando'])),
       cnt(sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('tipo', 'delivery').in('estado', ['por_aprobar', 'nuevo', 'preparando', 'listo', 'en_ruta'])),
       cnt(sb.from('reservas').select('id', { count: 'exact', head: true }).in('estado', ['pendiente', 'confirmada']).gte('fecha', hasta)),
-      sb.from('auditoria').select('*').order('created_at', { ascending: false }).limit(15),
     ]);
     setR(res.data as Resumen);
     setVivo({ mesas, cocina, delivery, reservas });
-    if (!aud.error && aud.data) setEventos(aud.data as EventoAuditoriaFila[]);
   }, [rango]);
 
-  useTiempoReal(['pedidos', 'pagos', 'cuentas', 'reservas', 'auditoria'], cargar, 60000);
+  useTiempoReal(['pedidos', 'pagos', 'cuentas', 'reservas'], cargar, 60000);
 
   const ticket = r && r.pedidos ? r.ventas_usd / r.pedidos : 0;
   const maxDia = Math.max(1, ...(r?.por_dia || []).map((d) => Number(d.usd)));
@@ -168,56 +144,6 @@ export default function PaginaResumen() {
                 </div>
               </section>
             )}
-
-            <section className="tarjeta">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 className="font-bold">Actividad y alertas de seguridad</h2>
-                <span className="text-xs text-taupe">Últimos 15 eventos</span>
-              </div>
-              {eventos.length === 0 ? (
-                <p className="text-sm text-taupe">Sin alertas recientes registradas.</p>
-              ) : (
-                <div className="divide-y divide-ciruela/10">
-                  {eventos.map((ev) => {
-                    const chipClase =
-                      ev.severidad === 'critica'
-                        ? 'bg-red-600 text-white'
-                        : ev.severidad === 'alerta'
-                          ? 'bg-amber-100 text-amber-900'
-                          : 'bg-crema text-ciruela';
-                    const d = ev.detalle || {};
-                    const partesDetalle = [
-                      d.mesa ? `Mesa ${String(d.mesa)}` : null,
-                      d.numero ? `Pedido #${String(d.numero)}` : null,
-                      d.pendiente_usd != null ? `Pendiente ${usd(Number(d.pendiente_usd))}` : null,
-                      d.referencia ? `Ref. ${String(d.referencia)}` : null,
-                      d.valor ? `Tasa ${bs(Number(d.valor))}` : null,
-                      d.usuario ? `@${String(d.usuario)}` : null,
-                      d.objetivo_nombre ? String(d.objetivo_nombre) : null,
-                    ].filter(Boolean);
-                    return (
-                      <div key={ev.id} className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-sm">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={`chip ${chipClase}`}>
-                              {ev.severidad === 'critica' ? 'Crítica' : ev.severidad === 'alerta' ? 'Alerta' : 'Info'}
-                            </span>
-                            <span className="font-semibold">{TEXTO_ACCION[ev.accion] || ev.accion}</span>
-                          </div>
-                          <p className="mt-0.5 text-xs text-taupe">
-                            {ev.actor_nombre ? `${ev.actor_nombre}` : 'Sistema / Público'}
-                            {partesDetalle.length > 0 ? ` · ${partesDetalle.join(' · ')}` : ''}
-                          </p>
-                        </div>
-                        <span className="shrink-0 text-xs text-taupe">
-                          {new Date(ev.created_at).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', timeZone: 'America/Caracas' })} · {hora(ev.created_at)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
           </>
         )}
       </main>
