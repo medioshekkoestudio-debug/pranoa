@@ -5,3 +5,4 @@ node_modules
 *.tsbuildinfo
 .vercel
 qr-impresion
+seguridad.md

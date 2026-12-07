@@ -40,14 +40,13 @@ export default function Cocina() {
 
   const cargar = useCallback(async () => {
     const sb = supabaseNavegador();
-    const desde = new Date(Date.now() - 12 * 3600e3).toISOString();
     const [pedidosRes, mesasRes, ajRes] = await Promise.all([
       sb
         .from('pedidos')
         .select('*, pedido_items(*)')
         .in('estado', ['nuevo', 'preparando', 'listo'])
-        .gte('created_at', desde)
-        .order('aprobado_at', { ascending: true }),
+        .order('aprobado_at', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: true }),
       sb.from('mesas').select('id, nombre, numero'),
       sb.from('ajustes').select('alerta_minutos').eq('id', 1).single(),
     ]);
